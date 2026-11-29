@@ -25,6 +25,24 @@ export const channelImportSchema = z.object({
   content: z.string().min(1).max(5 * 1024 * 1024)
 })
 
+export const radioStationInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  url: z.string().url().max(2048),
+  logo: z.string().url().max(2048).nullish(),
+  genre: z.string().trim().max(120).nullish(),
+  enabled: z.boolean().optional()
+})
+
+export const radioStationUpdateSchema = radioStationInputSchema.partial()
+
+export const radioImportSchema = z.object({
+  content: z.string().min(1).max(5 * 1024 * 1024)
+})
+
+export const radioReorderSchema = z.object({
+  ids: z.array(z.string().min(1)).max(5000)
+})
+
 export const playerCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('play') }),
   z.object({ type: z.literal('pause') }),

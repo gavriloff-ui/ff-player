@@ -20,6 +20,7 @@ import { channelRoutes } from './routes/channels'
 import { healthRoutes } from './routes/health'
 import { logRoutes } from './routes/logs'
 import { playerRoutes } from './routes/player'
+import { radioRoutes } from './routes/radio'
 import { scheduleRoutes } from './routes/schedules'
 import { screenRoutes } from './routes/screen'
 import { settingsRoutes } from './routes/settings'
@@ -49,6 +50,7 @@ export async function startApiServer(): Promise<FastifyInstance> {
   await server.register(healthRoutes)
   await server.register(authRoutes)
   await server.register(channelRoutes)
+  await server.register(radioRoutes)
   await server.register(playerRoutes)
   await server.register(settingsRoutes)
   await server.register(statsRoutes)

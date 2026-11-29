@@ -3,6 +3,7 @@ import { api, getToken, setToken } from '@renderer/lib/api'
 import { buttonClass, errorText, inputClass } from './ui'
 import OverviewPage from './OverviewPage'
 import ChannelsPage from './ChannelsPage'
+import RadioPage from './RadioPage'
 import AdsPage from './AdsPage'
 import CampaignsPage from './CampaignsPage'
 import SchedulesPage from './SchedulesPage'
@@ -14,6 +15,7 @@ type Screen = 'loading' | 'setup' | 'login' | 'app'
 const TABS = [
   { id: 'overview', label: 'Обзор' },
   { id: 'channels', label: 'Каналы' },
+  { id: 'radio', label: 'Радио' },
   { id: 'ads', label: 'Реклама' },
   { id: 'campaigns', label: 'Кампании' },
   { id: 'schedules', label: 'Расписания' },
@@ -114,6 +116,7 @@ export default function App() {
       <main className="mx-auto max-w-6xl px-4 py-6">
         {tab === 'overview' && <OverviewPage onUnauthorized={handleLogout} />}
         {tab === 'channels' && <ChannelsPage onUnauthorized={handleLogout} />}
+        {tab === 'radio' && <RadioPage onUnauthorized={handleLogout} />}
         {tab === 'ads' && <AdsPage onUnauthorized={handleLogout} />}
         {tab === 'campaigns' && <CampaignsPage onUnauthorized={handleLogout} />}
         {tab === 'schedules' && <SchedulesPage onUnauthorized={handleLogout} />}

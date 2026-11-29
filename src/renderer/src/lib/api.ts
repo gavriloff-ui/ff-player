@@ -11,6 +11,8 @@ import type {
   HealthInfo,
   LoginResult,
   PlayerCommand,
+  RadioImportResult,
+  RadioStation,
   Schedule,
   ScheduleDraft,
   StatsDailyPoint,
@@ -189,6 +191,43 @@ export const api = {
 
   deleteChannel: (id: string) =>
     request<{ ok: true }>(`/api/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  radioStations: () => request<RadioStation[]>('/api/radio/stations'),
+
+  createRadioStation: (input: { name: string; url: string; logo?: string | null; genre?: string | null }) =>
+    request<RadioStation>('/api/radio/stations', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  importRadio: (content: string) =>
+    request<RadioImportResult>('/api/radio/import', {
+      method: 'POST',
+      body: JSON.stringify({ content })
+    }),
+
+  updateRadioStation: (
+    id: string,
+    patch: Partial<Pick<RadioStation, 'name' | 'url' | 'logo' | 'genre' | 'enabled'>>
+  ) =>
+    request<RadioStation>(`/api/radio/stations/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch)
+    }),
+
+  deleteRadioStation: (id: string) =>
+    request<{ ok: true }>(`/api/radio/stations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  reorderRadio: (ids: string[]) =>
+    request<RadioStation[]>('/api/radio/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ ids })
+    }),
+
+  playRadioStation: (id: string) =>
+    request<AppSettings>(`/api/radio/stations/${encodeURIComponent(id)}/play`, { method: 'POST' }),
+
+  stopRadio: () => request<AppSettings>('/api/radio/stop', { method: 'POST' }),
 
   playerCommand: (command: PlayerCommand) =>
     request<{ ok: true }>('/api/player/command', {

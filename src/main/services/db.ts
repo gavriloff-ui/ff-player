@@ -163,4 +163,21 @@ function migrate(database: Database.Database): void {
     `)
     database.pragma('user_version = 3')
   }
+
+  if (version < 4) {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS radio_stations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL UNIQUE,
+        logo TEXT,
+        genre TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_radio_stations_sort ON radio_stations(sort_order);
+    `)
+    database.pragma('user_version = 4')
+  }
 }

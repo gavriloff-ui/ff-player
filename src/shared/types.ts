@@ -14,6 +14,23 @@ export interface ChannelImportResult {
   invalid: number
 }
 
+export interface RadioStation {
+  id: string
+  name: string
+  url: string
+  logo: string | null
+  genre: string | null
+  sortOrder: number
+  enabled: boolean
+  createdAt: string
+}
+
+export interface RadioImportResult {
+  imported: number
+  skipped: number
+  invalid: number
+}
+
 export type AdAssetKind = 'video' | 'image'
 
 export interface AdAsset {
