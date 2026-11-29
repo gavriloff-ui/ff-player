@@ -7,7 +7,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   volume: 0.8,
   kiosk: true,
   autoStart: true,
-  screenBlank: false
+  screenBlank: false,
+  monitorPower: false
 }
 
 export function getSettings(): AppSettings {

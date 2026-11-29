@@ -143,6 +143,7 @@ export interface AppSettings {
   kiosk: boolean
   autoStart: boolean
   screenBlank: boolean
+  monitorPower: boolean
 }
 
 export interface HealthInfo {

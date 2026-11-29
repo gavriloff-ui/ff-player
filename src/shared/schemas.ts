@@ -63,7 +63,8 @@ export const settingsPatchSchema = z
     volume: z.number().min(0).max(1).optional(),
     kiosk: z.boolean().optional(),
     autoStart: z.boolean().optional(),
-    screenBlank: z.boolean().optional()
+    screenBlank: z.boolean().optional(),
+    monitorPower: z.boolean().optional()
   })
   .strict()
 

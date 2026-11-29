@@ -1,5 +1,6 @@
 import type { CronScheduleConfig, Schedule } from '../../shared/types'
 import { listSchedules, logSystemEvent } from './ads/repository'
+import { setMonitorPower } from './monitor'
 import { sendPlayerCommand, updatePlayerState } from './playerBridge'
 import { getSettings } from './settings'
 
@@ -159,6 +160,10 @@ class ScreenScheduler {
     this.blank = blank
     updatePlayerState({ screenBlank: blank })
     sendPlayerCommand({ type: 'screen', blank })
+
+    if (getSettings().monitorPower) {
+      setMonitorPower(!blank)
+    }
   }
 }
 

@@ -18,7 +18,13 @@ vi.mock('electron', () => {
 const TEST_BASE = process.env.TEMP || process.env.TMPDIR || '/tmp'
 const TEST_ROOT = `${TEST_BASE}/ff-api-test-${process.pid}`
 
-import type { AdAsset, CampaignWithRelations, Schedule, SystemEvent } from '../../shared/types'
+import type {
+  AdAsset,
+  AppSettings,
+  CampaignWithRelations,
+  Schedule,
+  SystemEvent
+} from '../../shared/types'
 import { startApiServer } from './server'
 import { closeDb, getDb, initDb } from '../services/db'
 import { logSystemEvent } from '../services/ads/repository'
@@ -156,6 +162,28 @@ describe('advertising API', () => {
       payload: { name: 'Плохое', kind: 'ad_interval', config: {} }
     })
     expect(invalid.statusCode).toBe(400)
+  })
+
+  it('stores night-mode settings', async () => {
+    const response = await server.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      headers: auth(),
+      payload: { screenBlank: true, monitorPower: true }
+    })
+    expect(response.statusCode).toBe(200)
+
+    const settings = await json<AppSettings>(response)
+    expect(settings.screenBlank).toBe(true)
+    expect(settings.monitorPower).toBe(true)
+
+    const reset = await server.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      headers: auth(),
+      payload: { screenBlank: false, monitorPower: false }
+    })
+    expect(reset.statusCode).toBe(200)
   })
 
   it('records manual screen state', async () => {

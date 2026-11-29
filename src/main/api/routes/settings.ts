@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { app } from 'electron'
 import { settingsPatchSchema } from '../../../shared/schemas'
 import { getSettings, updateSettings } from '../../services/settings'
+import { setMonitorPower } from '../../services/monitor'
 import { screenScheduler } from '../../services/screen'
 import { requireAuth } from '../guards'
 
@@ -18,6 +19,9 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     const updated = updateSettings(parsed.data)
     if ('screenBlank' in parsed.data) {
       screenScheduler.refresh()
+    }
+    if ('monitorPower' in parsed.data && !parsed.data.monitorPower) {
+      setMonitorPower(true)
     }
     if ('autoStart' in parsed.data && app.isPackaged && process.platform === 'win32') {
       app.setLoginItemSettings({ openAtLogin: parsed.data.autoStart })
