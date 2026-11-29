@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { AdAsset } from '@shared/types'
 import { api, ApiError, mediaUrl } from '@renderer/lib/api'
 import {
@@ -14,10 +14,11 @@ import {
 
 export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [assets, setAssets] = useState<AdAsset[]>([])
-  const [file, setFile] = useState<File | null>(null)
-  const [name, setName] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [durationSec, setDurationSec] = useState(10)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -40,27 +41,54 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
 
   async function upload(event: FormEvent): Promise<void> {
     event.preventDefault()
-    if (!file) {
-      setError('Выберите файл')
+    if (files.length === 0) {
+      setError('Выберите хотя бы один файл')
       return
     }
 
     setBusy(true)
     setError(null)
+    setNotice(null)
+    let uploaded = 0
+    const failed: string[] = []
     try {
-      await api.uploadAd(file, name.trim() || file.name, durationSec)
-      setFile(null)
-      setName('')
+      for (const [index, file] of files.entries()) {
+        setUploadProgress(`Обработка ${index + 1} из ${files.length}: ${file.name}`)
+        try {
+          await api.uploadAd(file, file.name, durationSec)
+          uploaded += 1
+        } catch (err) {
+          failed.push(`${file.name} (${errorText(err)})`)
+        }
+      }
+      setFiles([])
       setDurationSec(10)
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
       await refresh()
+      if (uploaded > 0) {
+        setNotice(
+          failed.length > 0
+            ? `Загружено: ${uploaded}. Не удалось обработать: ${failed.length}.`
+            : `Все файлы загружены: ${uploaded}.`
+        )
+      }
+      if (failed.length > 0) {
+        setError(`Не загружены: ${failed.join(', ')}`)
+      }
     } catch (err) {
       setError(errorText(err))
     } finally {
       setBusy(false)
+      setUploadProgress(null)
     }
+  }
+
+  function selectFiles(event: ChangeEvent<HTMLInputElement>): void {
+    setFiles(Array.from(event.target.files ?? []))
+    setError(null)
+    setNotice(null)
   }
 
   async function remove(asset: AdAsset): Promise<void> {
@@ -116,6 +144,11 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-xl border border-emerald-900 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-300">
+          {notice}
         </div>
       )}
 
@@ -185,7 +218,8 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
         <h2 className="text-sm uppercase tracking-wide text-slate-400">Загрузить материал</h2>
         <p className="text-xs text-slate-500">
           Видео: MP4/MOV/WebM/MKV (несовместимые форматы будут перекодированы). Изображения:
-          JPG/PNG/WebP — превращаются в ролик заданной длительности.
+          JPG/PNG/WebP — превращаются в ролик заданной длительности. Можно выбрать сразу
+          несколько файлов; каждый обрабатывается по очереди.
         </p>
 
         <form onSubmit={upload} className="grid gap-3 sm:grid-cols-2">
@@ -195,18 +229,9 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
               ref={fileInputRef}
               type="file"
               accept="video/*,image/*"
+              multiple
               className={inputClass}
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-          </label>
-
-          <label className="space-y-1 text-xs uppercase tracking-wide text-slate-400">
-            Название
-            <input
-              className={inputClass}
-              placeholder="Например, Летняя акция"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={selectFiles}
             />
           </label>
 
@@ -222,9 +247,23 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
             />
           </label>
 
+          <div className="self-end text-sm text-slate-400">
+            {files.length > 0 ? `Выбрано файлов: ${files.length}` : 'Файлы не выбраны'}
+          </div>
+
+          {files.length > 0 && (
+            <div className="max-h-28 overflow-y-auto rounded-lg bg-slate-950/60 p-3 text-xs text-slate-400 sm:col-span-2">
+              {files.map((item) => (
+                <p key={`${item.name}-${item.lastModified}`} className="truncate">
+                  {item.name} · {formatBytes(item.size)}
+                </p>
+              ))}
+            </div>
+          )}
+
           <div className="sm:col-span-2">
             <button type="submit" className={buttonClass} disabled={busy}>
-              {busy ? 'Обработка файла…' : 'Загрузить'}
+              {busy ? uploadProgress ?? 'Обработка…' : `Загрузить${files.length ? ` (${files.length})` : ''}`}
             </button>
           </div>
         </form>
