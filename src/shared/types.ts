@@ -179,6 +179,21 @@ export interface AdStatsRow {
   watchSeconds: number
 }
 
+export interface StatsDailyPoint {
+  date: string
+  plays: number
+  completed: number
+}
+
+export interface SystemEvent {
+  id: string
+  level: 'info' | 'warn' | 'error'
+  code: string
+  message: string
+  meta: unknown
+  createdAt: string
+}
+
 export interface PlayerApi {
   getState: () => Promise<PlayerState>
   reportState: (patch: Partial<PlayerState>) => Promise<boolean>

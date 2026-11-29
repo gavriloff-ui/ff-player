@@ -18,9 +18,10 @@ vi.mock('electron', () => {
 const TEST_BASE = process.env.TEMP || process.env.TMPDIR || '/tmp'
 const TEST_ROOT = `${TEST_BASE}/ff-api-test-${process.pid}`
 
-import type { AdAsset, CampaignWithRelations, Schedule } from '../../shared/types'
+import type { AdAsset, CampaignWithRelations, Schedule, SystemEvent } from '../../shared/types'
 import { startApiServer } from './server'
 import { closeDb, getDb, initDb } from '../services/db'
+import { logSystemEvent } from '../services/ads/repository'
 import { updateSettings } from '../services/settings'
 
 const PNG = Buffer.from(
@@ -215,6 +216,12 @@ describe('advertising API', () => {
     expect(csv.statusCode).toBe(200)
     expect(csv.headers['content-type']).toContain('text/csv')
     expect(csv.payload).toContain('started_at')
+
+    const daily = await json<Array<{ date: string; plays: number; completed: number }>>(
+      await server.inject({ method: 'GET', url: '/api/stats/daily', headers: auth() })
+    )
+    expect(daily.reduce((sum, point) => sum + point.plays, 0)).toBe(1)
+    expect(daily.every((point) => /^\d{4}-\d{2}-\d{2}$/.test(point.date))).toBe(true)
   })
 
   it('serves the built admin panel when it exists', async () => {
@@ -231,6 +238,25 @@ describe('advertising API', () => {
 
     const asset = await server.inject({ method: 'GET', url: `/assets/${match?.[1]}` })
     expect(asset.statusCode).toBe(200)
+  })
+
+  it('returns system events for the dashboard log', async () => {
+    logSystemEvent('warn', 'test_event', 'Тестовое событие', { reason: 'unit-test' })
+
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/logs?limit=10',
+      headers: auth()
+    })
+    expect(response.statusCode).toBe(200)
+
+    const events = await json<SystemEvent[]>(response)
+    expect(events[0]?.code).toBe('test_event')
+    expect(events[0]?.level).toBe('warn')
+    expect(events[0]?.meta).toEqual({ reason: 'unit-test' })
+
+    const unauthorized = await server.inject({ method: 'GET', url: '/api/logs' })
+    expect(unauthorized.statusCode).toBe(401)
   })
 
   it('deletes the asset and its campaigns', async () => {

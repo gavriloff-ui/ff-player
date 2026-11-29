@@ -1,10 +1,17 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { statsRangeSchema } from '../../../shared/schemas'
-import type { AdStatsRow, StatsSummary } from '../../../shared/types'
+import type { AdStatsRow, StatsDailyPoint, StatsSummary } from '../../../shared/types'
 import { getDb } from '../../services/db'
 import { requireAuth } from '../guards'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
 function resolveRange(query: unknown): { from: string; to: string } {
   const parsed = statsRangeSchema.safeParse(query)
@@ -49,6 +56,37 @@ export const statsRoutes: FastifyPluginAsync = async (fastify) => {
       watchSeconds: sessions.seconds,
       errors: errors.count
     }
+  })
+
+  fastify.get('/api/stats/daily', async (request): Promise<StatsDailyPoint[]> => {
+    const range = resolveRange(request.query)
+    const rows = getDb()
+      .prepare(
+        'SELECT started_at, completed FROM ad_plays WHERE started_at >= ? AND started_at <= ?'
+      )
+      .all(range.from, range.to) as Array<{ started_at: string; completed: number }>
+
+    const buckets = new Map<string, StatsDailyPoint>()
+    const cursor = new Date(range.from)
+    cursor.setHours(0, 0, 0, 0)
+    const last = new Date(range.to)
+
+    while (cursor <= last) {
+      const key = localDateKey(cursor)
+      buckets.set(key, { date: key, plays: 0, completed: 0 })
+      cursor.setDate(cursor.getDate() + 1)
+    }
+
+    for (const row of rows) {
+      const key = localDateKey(new Date(row.started_at))
+      const bucket = buckets.get(key)
+      if (bucket) {
+        bucket.plays += 1
+        bucket.completed += row.completed
+      }
+    }
+
+    return [...buckets.values()]
   })
 
   fastify.get('/api/stats/ads', async (request): Promise<AdStatsRow[]> => {

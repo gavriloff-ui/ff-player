@@ -6,6 +6,7 @@ import ChannelsPage from './ChannelsPage'
 import AdsPage from './AdsPage'
 import CampaignsPage from './CampaignsPage'
 import SchedulesPage from './SchedulesPage'
+import LogsPage from './LogsPage'
 import SettingsPage from './SettingsPage'
 
 type Screen = 'loading' | 'setup' | 'login' | 'app'
@@ -16,6 +17,7 @@ const TABS = [
   { id: 'ads', label: 'Реклама' },
   { id: 'campaigns', label: 'Кампании' },
   { id: 'schedules', label: 'Расписания' },
+  { id: 'logs', label: 'Журнал' },
   { id: 'settings', label: 'Настройки' }
 ] as const
 
@@ -115,6 +117,7 @@ export default function App() {
         {tab === 'ads' && <AdsPage onUnauthorized={handleLogout} />}
         {tab === 'campaigns' && <CampaignsPage onUnauthorized={handleLogout} />}
         {tab === 'schedules' && <SchedulesPage onUnauthorized={handleLogout} />}
+        {tab === 'logs' && <LogsPage onUnauthorized={handleLogout} />}
         {tab === 'settings' && <SettingsPage onUnauthorized={handleLogout} />}
       </main>
     </div>

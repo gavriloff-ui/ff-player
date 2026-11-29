@@ -6,7 +6,8 @@ import type {
   CampaignWithRelations,
   Schedule,
   ScheduleConfig,
-  ScheduleKind
+  ScheduleKind,
+  SystemEvent
 } from '../../../shared/types'
 import { getDb } from '../db'
 
@@ -408,4 +409,39 @@ export function logSystemEvent(
       meta === undefined ? null : JSON.stringify(meta),
       new Date().toISOString()
     )
+}
+
+interface SystemEventRow {
+  id: string
+  level: string
+  code: string
+  message: string
+  meta_json: string | null
+  created_at: string
+}
+
+export function listSystemEvents(limit: number): SystemEvent[] {
+  const rows = getDb()
+    .prepare('SELECT * FROM system_events ORDER BY created_at DESC LIMIT ?')
+    .all(limit) as SystemEventRow[]
+
+  return rows.map((row) => {
+    let meta: unknown = null
+    if (row.meta_json) {
+      try {
+        meta = JSON.parse(row.meta_json) as unknown
+      } catch {
+        meta = row.meta_json
+      }
+    }
+
+    return {
+      id: row.id,
+      level: row.level as SystemEvent['level'],
+      code: row.code,
+      message: row.message,
+      meta,
+      createdAt: row.created_at
+    }
+  })
 }

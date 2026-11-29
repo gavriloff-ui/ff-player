@@ -28,6 +28,7 @@ export default function App() {
   const adStartedRef = useRef(0)
   const stateRef = useRef(state)
   stateRef.current = state
+  const progressRef = useRef({ time: 0, at: Date.now() })
 
   useEffect(() => {
     void window.api.getState().then(setState)
@@ -35,6 +36,33 @@ export default function App() {
 
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Watchdog: restart HLS when the live picture stops advancing for too long.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const video = videoRef.current
+      const current = stateRef.current
+      const now = Date.now()
+
+      if (!video || !current.channelUrl || current.screenBlank || !current.playing) {
+        progressRef.current = { time: video?.currentTime ?? 0, at: now }
+        return
+      }
+
+      if (video.currentTime !== progressRef.current.time) {
+        progressRef.current = { time: video.currentTime, at: now }
+        return
+      }
+
+      if (now - progressRef.current.at > 45_000) {
+        progressRef.current = { time: video.currentTime, at: now }
+        setError('Поток остановился. Перезапуск через 2 секунды…')
+        setReloadKey((value) => value + 1)
+      }
+    }, 5000)
+
     return () => clearInterval(timer)
   }, [])
 

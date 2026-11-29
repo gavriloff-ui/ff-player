@@ -18,6 +18,7 @@ import { authRoutes } from './routes/auth'
 import { campaignRoutes } from './routes/campaigns'
 import { channelRoutes } from './routes/channels'
 import { healthRoutes } from './routes/health'
+import { logRoutes } from './routes/logs'
 import { playerRoutes } from './routes/player'
 import { scheduleRoutes } from './routes/schedules'
 import { screenRoutes } from './routes/screen'
@@ -54,6 +55,7 @@ export async function startApiServer(): Promise<FastifyInstance> {
   await server.register(campaignRoutes)
   await server.register(scheduleRoutes)
   await server.register(screenRoutes)
+  await server.register(logRoutes)
 
   server.get('/ws', { websocket: true }, (socket, request) => {
     const client = socket as unknown as WsClient

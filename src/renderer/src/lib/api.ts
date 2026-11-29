@@ -12,7 +12,9 @@ import type {
   PlayerCommand,
   Schedule,
   ScheduleDraft,
-  StatsSummary
+  StatsDailyPoint,
+  StatsSummary,
+  SystemEvent
 } from '@shared/types'
 
 const API_BASE = import.meta.env.DEV ? 'http://localhost:7575' : ''
@@ -154,6 +156,16 @@ export const api = {
     const query = params.toString()
     return request<AdStatsRow[]>(`/api/stats/ads${query ? `?${query}` : ''}`)
   },
+
+  statsDaily: (from?: Date, to?: Date) => {
+    const params = new URLSearchParams()
+    if (from) params.set('from', from.toISOString())
+    if (to) params.set('to', to.toISOString())
+    const query = params.toString()
+    return request<StatsDailyPoint[]>(`/api/stats/daily${query ? `?${query}` : ''}`)
+  },
+
+  logs: (limit = 100) => request<SystemEvent[]>(`/api/logs?limit=${limit}`),
 
   exportStats: async (from: Date, to: Date): Promise<void> => {
     const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })

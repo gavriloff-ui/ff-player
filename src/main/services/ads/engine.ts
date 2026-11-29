@@ -1,10 +1,10 @@
 import type {
   AdAsset,
   AdPlayerEvent,
-  CampaignWithRelations,
-  CronScheduleConfig,
-  IntervalScheduleConfig
+  AdPlayback,
+  CampaignWithRelations
 } from '../../../shared/types'
+import { nextAdDueAt } from '../../../shared/adTiming'
 import { parseTimeToMinutes } from '../../../shared/schedule'
 import { getPlayerState, sendPlayerCommand, updatePlayerState } from '../playerBridge'
 import { getSettings } from '../settings'
@@ -20,13 +20,18 @@ import { adUrl } from './storage'
 
 const DAY_MS = 86_400_000
 const TICK_MS = 1000
-const TRIGGER_WINDOW_MS = 5000
+const PRELOAD_MS = 5000
 
 interface CurrentAd {
   playId: string
   asset: AdAsset
   campaignId: string | null
   startedAt: number
+}
+
+interface Candidate {
+  campaign: CampaignWithRelations
+  dueAt: number
 }
 
 function isTimeInWindow(now: Date, from: string, to: string): boolean {
@@ -59,10 +64,21 @@ function pickCampaign(campaigns: CampaignWithRelations[]): CampaignWithRelations
   return pool[0] as CampaignWithRelations
 }
 
+function toPlayback(asset: AdAsset, campaignId: string | null): AdPlayback {
+  return {
+    campaignId,
+    assetId: asset.id,
+    name: asset.name,
+    url: adUrl(asset.playFile),
+    durationMs: asset.durationMs
+  }
+}
+
 class AdEngine {
   private timer: NodeJS.Timeout | null = null
   private guard: NodeJS.Timeout | null = null
   private current: CurrentAd | null = null
+  private prepared: { key: string; dueAt: number } | null = null
 
   start(): void {
     if (this.timer) {
@@ -81,10 +97,11 @@ class AdEngine {
       finishAdPlay(this.current.playId, Date.now() - this.current.startedAt, false)
     }
     this.current = null
+    this.prepared = null
   }
 
   invalidate(): void {
-    // Reservations are recomputed on every tick; kept for API symmetry.
+    this.prepared = null
   }
 
   isPlaying(): boolean {
@@ -142,21 +159,24 @@ class AdEngine {
     }
 
     const now = new Date()
-    const due = this.collectDue(now, state.startedAt)
-    if (due.length === 0) {
+    const candidates = this.collectCandidates(now, state.startedAt)
+    const due = candidates.filter((candidate) => candidate.dueAt <= now.getTime())
+
+    if (due.length > 0) {
+      const chosen = pickCampaign(due.map((candidate) => candidate.campaign))
+      this.begin(chosen.asset, chosen.id, 'schedule', state.channelId)
       return
     }
 
-    const chosen = pickCampaign(due)
-    this.begin(chosen.asset, chosen.id, 'schedule', state.channelId)
+    this.preloadNext(candidates, now)
   }
 
-  private collectDue(now: Date, startedAt: string | null): CampaignWithRelations[] {
+  private collectCandidates(now: Date, startedAt: string | null): Candidate[] {
     const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     const dayEnd = new Date(dayStart.getTime() + DAY_MS)
     const dayStartIso = dayStart.toISOString()
     const dayEndIso = dayEnd.toISOString()
-    const result: CampaignWithRelations[] = []
+    const result: Candidate[] = []
 
     for (const campaign of listCampaignsWithRelations()) {
       if (!campaign.enabled) {
@@ -196,75 +216,49 @@ class AdEngine {
         continue
       }
 
-      if (!this.isDue(campaign, now, last, startedAt)) {
+      const dueAt = campaign.schedule
+        ? nextAdDueAt(campaign.schedule, now, last, startedAt)
+        : null
+      if (dueAt === null) {
         continue
       }
 
-      result.push(campaign)
+      result.push({ campaign, dueAt })
     }
 
     return result
   }
 
-  private isDue(
-    campaign: CampaignWithRelations,
-    now: Date,
-    last: number | null,
-    startedAt: string | null
-  ): boolean {
-    const schedule = campaign.schedule
-    if (!schedule || !schedule.enabled) {
-      return false
+  private preloadNext(candidates: Candidate[], now: Date): void {
+    const upcoming = candidates.filter(
+      (candidate) =>
+        candidate.dueAt > now.getTime() && candidate.dueAt - now.getTime() <= PRELOAD_MS
+    )
+
+    if (upcoming.length === 0) {
+      return
     }
 
-    if (schedule.kind === 'ad_cron') {
-      const config = schedule.config as CronScheduleConfig
-      if (!Array.isArray(config.times) || !Array.isArray(config.days)) {
-        return false
-      }
-      if (!config.days.includes(now.getDay())) {
-        return false
-      }
+    upcoming.sort(
+      (left, right) =>
+        right.campaign.priority - left.campaign.priority || left.dueAt - right.dueAt
+    )
 
-      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-      if (!config.times.includes(hhmm)) {
-        return false
-      }
-
-      const minuteStart = new Date(now)
-      minuteStart.setSeconds(0, 0)
-      return last === null || last < minuteStart.getTime()
+    const next = upcoming[0]
+    if (!next) {
+      return
     }
 
-    if (schedule.kind === 'ad_interval') {
-      const config = schedule.config as IntervalScheduleConfig
-      if (!config.everyMinutes) {
-        return false
-      }
-
-      const period = config.everyMinutes * 60_000
-
-      if (config.anchor === 'playback') {
-        const anchor = startedAt ? Date.parse(startedAt) : Number.NaN
-        if (!Number.isFinite(anchor)) {
-          return false
-        }
-        const base = Math.max(last ?? 0, anchor)
-        return now.getTime() >= base + period
-      }
-
-      const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-
-      if (last === null) {
-        const elapsed = now.getTime() - dayStart
-        return elapsed % period <= TRIGGER_WINDOW_MS
-      }
-
-      const boundary = dayStart + (Math.floor((last - dayStart) / period) + 1) * period
-      return now.getTime() >= boundary
+    const key = `${next.campaign.id}:${next.dueAt}`
+    if (this.prepared?.key === key) {
+      return
     }
 
-    return false
+    this.prepared = { key, dueAt: next.dueAt }
+    sendPlayerCommand({
+      type: 'ad-prepare',
+      ad: toPlayback(next.campaign.asset, next.campaign.id)
+    })
   }
 
   private begin(
@@ -281,17 +275,12 @@ class AdEngine {
     })
 
     this.current = { playId, asset, campaignId, startedAt: Date.now() }
+    this.prepared = null
     updatePlayerState({ adPlaying: true })
 
     sendPlayerCommand({
       type: 'ad-play',
-      ad: {
-        campaignId,
-        assetId: asset.id,
-        name: asset.name,
-        url: adUrl(asset.playFile),
-        durationMs: asset.durationMs
-      }
+      ad: toPlayback(asset, campaignId)
     })
 
     this.guard = setTimeout(() => this.handleTimeout(), asset.durationMs + 30_000)

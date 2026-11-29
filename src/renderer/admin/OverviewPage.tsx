@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AdStatsRow, HealthInfo, PlayerCommand, PlayerState, StatsSummary } from '@shared/types'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts'
+import type {
+  AdStatsRow,
+  HealthInfo,
+  PlayerCommand,
+  PlayerState,
+  StatsDailyPoint,
+  StatsSummary
+} from '@shared/types'
 import { api, ApiError, getToken } from '@renderer/lib/api'
 import {
   buttonClass,
@@ -20,10 +37,19 @@ function resolveRange(period: 'today' | '7' | '30'): { from: Date; to: Date } {
   return { from, to }
 }
 
+function formatDay(value: string): string {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, (month ?? 1) - 1, day ?? 1).toLocaleDateString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit'
+  })
+}
+
 export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [health, setHealth] = useState<HealthInfo | null>(null)
   const [stats, setStats] = useState<StatsSummary | null>(null)
   const [adStats, setAdStats] = useState<AdStatsRow[]>([])
+  const [daily, setDaily] = useState<StatsDailyPoint[]>([])
   const [player, setPlayer] = useState<PlayerState | null>(null)
   const [period, setPeriod] = useState<'today' | '7' | '30'>('7')
   const [error, setError] = useState<string | null>(null)
@@ -33,15 +59,17 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
     const { from, to } = resolveRange(period)
 
     try {
-      const [healthData, statsData, adStatsData] = await Promise.all([
+      const [healthData, statsData, adStatsData, dailyData] = await Promise.all([
         api.health(),
         api.stats(from, to),
-        api.statsAds(from, to)
+        api.statsAds(from, to),
+        api.statsDaily(from, to)
       ])
       setHealth(healthData)
       setPlayer(healthData.player)
       setStats(statsData)
       setAdStats(adStatsData)
+      setDaily(dailyData)
       setError(null)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -305,6 +333,43 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
         <p className="text-xs text-slate-500">
           Показы фиксируются автоматически при каждом запуске ролика.
         </p>
+      </section>
+
+      <section className={`${cardClass} lg:col-span-3`}>
+        <h2 className="text-sm uppercase tracking-wide text-slate-400">Динамика показов</h2>
+        <div className="h-64 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={daily.map((point) => ({ ...point, label: formatDay(point.date) }))}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+              <XAxis
+                dataKey="label"
+                stroke="#64748b"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                allowDecimals={false}
+                stroke="#64748b"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: 12,
+                  color: '#e2e8f0'
+                }}
+                labelStyle={{ color: '#94a3b8' }}
+              />
+              <Legend />
+              <Bar dataKey="plays" name="Показы" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="completed" name="Досмотры" fill="#22c55e" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </section>
 
       <section className={`${cardClass} lg:col-span-3`}>
