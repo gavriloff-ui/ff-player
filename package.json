@@ -17,8 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "postinstall": "electron-builder install-app-deps",
-    "pack:win": "npm run build && electron-builder --win",
-    "pack:linux": "npm run build && electron-builder --linux"
+    "pack:win": "npm run build && electron-builder --win --publish never",
+    "pack:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
