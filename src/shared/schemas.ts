@@ -64,7 +64,8 @@ export const settingsPatchSchema = z
     kiosk: z.boolean().optional(),
     autoStart: z.boolean().optional(),
     screenBlank: z.boolean().optional(),
-    monitorPower: z.boolean().optional()
+    monitorPower: z.boolean().optional(),
+    autoUpdate: z.boolean().optional()
   })
   .strict()
 

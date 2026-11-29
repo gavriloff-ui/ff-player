@@ -23,7 +23,8 @@ import type {
   AppSettings,
   CampaignWithRelations,
   Schedule,
-  SystemEvent
+  SystemEvent,
+  UpdateStatus
 } from '../../shared/types'
 import { startApiServer } from './server'
 import { closeDb, getDb, initDb } from '../services/db'
@@ -285,6 +286,37 @@ describe('advertising API', () => {
 
     const unauthorized = await server.inject({ method: 'GET', url: '/api/logs' })
     expect(unauthorized.statusCode).toBe(401)
+  })
+
+  it('reports updater status and refuses install when nothing is ready', async () => {
+    const status = await server.inject({
+      method: 'GET',
+      url: '/api/update',
+      headers: auth()
+    })
+    expect(status.statusCode).toBe(200)
+    expect((await json<UpdateStatus>(status)).state).toBe('idle')
+
+    const check = await server.inject({
+      method: 'POST',
+      url: '/api/update/check',
+      headers: auth()
+    })
+    expect(check.statusCode).toBe(200)
+
+    const afterCheck = await server.inject({
+      method: 'GET',
+      url: '/api/update',
+      headers: auth()
+    })
+    expect((await json<UpdateStatus>(afterCheck)).state).toBe('disabled')
+
+    const install = await server.inject({
+      method: 'POST',
+      url: '/api/update/install',
+      headers: auth()
+    })
+    expect(install.statusCode).toBe(409)
   })
 
   it('deletes the asset and its campaigns', async () => {

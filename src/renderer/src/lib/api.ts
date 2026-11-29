@@ -14,7 +14,8 @@ import type {
   ScheduleDraft,
   StatsDailyPoint,
   StatsSummary,
-  SystemEvent
+  SystemEvent,
+  UpdateStatus
 } from '@shared/types'
 
 const API_BASE = import.meta.env.DEV ? 'http://localhost:7575' : ''
@@ -166,6 +167,12 @@ export const api = {
   },
 
   logs: (limit = 100) => request<SystemEvent[]>(`/api/logs?limit=${limit}`),
+
+  updateStatus: () => request<UpdateStatus>('/api/update'),
+
+  checkUpdate: () => request<UpdateStatus>('/api/update/check', { method: 'POST' }),
+
+  installUpdate: () => request<{ ok: true }>('/api/update/install', { method: 'POST' }),
 
   exportStats: async (from: Date, to: Date): Promise<void> => {
     const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })

@@ -1,7 +1,31 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import type { AppSettings } from '@shared/types'
+import type { AppSettings, UpdateStatus } from '@shared/types'
 import { api, ApiError } from '@renderer/lib/api'
-import { buttonClass, cardClass, errorText, inputClass } from './ui'
+import { buttonClass, cardClass, errorText, formatDate, ghostButtonClass, inputClass } from './ui'
+
+const UPDATE_LABELS: Record<UpdateStatus['state'], string> = {
+  disabled: 'недоступно',
+  idle: 'готово к проверке',
+  checking: 'проверка',
+  available: 'есть обновление',
+  downloading: 'загрузка',
+  ready: 'готово к установке',
+  current: 'актуальная версия',
+  error: 'ошибка'
+}
+
+function updateTone(state: UpdateStatus['state']): string {
+  if (state === 'ready' || state === 'current') {
+    return 'text-emerald-300'
+  }
+  if (state === 'error') {
+    return 'text-rose-300'
+  }
+  if (state === 'disabled') {
+    return 'text-slate-400'
+  }
+  return 'text-sky-300'
+}
 
 export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -13,6 +37,9 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+
+  const [update, setUpdate] = useState<UpdateStatus | null>(null)
+  const [updateBusy, setUpdateBusy] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -32,6 +59,30 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useEffect(() => {
+    let active = true
+
+    async function pull(): Promise<void> {
+      try {
+        const data = await api.updateStatus()
+        if (active) {
+          setUpdate(data)
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          onUnauthorized()
+        }
+      }
+    }
+
+    void pull()
+    const timer = setInterval(() => void pull(), 5000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [onUnauthorized])
 
   async function patch(value: Partial<AppSettings>): Promise<void> {
     setBusy(true)
@@ -84,6 +135,38 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
       setError(errorText(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function installReadyUpdate(): Promise<void> {
+    if (!window.confirm('Установить обновление и перезапустить приложение?')) {
+      return
+    }
+
+    setUpdateBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      await api.installUpdate()
+      setNotice('Установка обновления. Приложение перезапустится…')
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
+
+  async function checkUpdates(): Promise<void> {
+    setUpdateBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      setUpdate(await api.checkUpdate())
+      setNotice('Проверка обновлений запущена')
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setUpdateBusy(false)
     }
   }
 
@@ -208,6 +291,94 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
         <p className="text-xs text-slate-500">
           Новый порт применится после перезапуска приложения. Адрес панели:
           http://&lt;ip-экрана&gt;:{settings.panelPort}
+        </p>
+      </section>
+
+      <section className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm uppercase tracking-wide text-slate-400">Обновления</h2>
+          {update && (
+            <span className={`text-xs ${updateTone(update.state)}`}>
+              {UPDATE_LABELS[update.state]}
+            </span>
+          )}
+        </div>
+
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-slate-950/60 px-4 py-3">
+          <span>
+            <span className="block text-sm font-medium">Автоматическая проверка</span>
+            <span className="block text-xs text-slate-500">
+              Проверять обновления при запуске и каждые 6 часов
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-sky-600"
+            checked={settings.autoUpdate}
+            disabled={busy}
+            onChange={(event) => void patch({ autoUpdate: event.target.checked })}
+          />
+        </label>
+
+        {update && (
+          <div className="space-y-3 rounded-lg bg-slate-950/60 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>
+                Текущая версия: <strong>{update.currentVersion}</strong>
+              </span>
+              {update.availableVersion && update.availableVersion !== update.currentVersion && (
+                <span>
+                  Доступна: <strong>{update.availableVersion}</strong>
+                </span>
+              )}
+            </div>
+
+            {update.state === 'downloading' && (
+              <div className="h-2 overflow-hidden rounded bg-slate-800">
+                <div
+                  className="h-2 rounded bg-sky-500 transition-all"
+                  style={{ width: `${update.progress}%` }}
+                />
+              </div>
+            )}
+
+            {update.message && <p className="text-xs text-slate-400">{update.message}</p>}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={ghostButtonClass}
+                disabled={
+                  updateBusy || update.state === 'checking' || update.state === 'downloading'
+                }
+                onClick={() => void checkUpdates()}
+              >
+                Проверить обновления
+              </button>
+
+              {update.state === 'ready' && (
+                <button
+                  type="button"
+                  className={buttonClass}
+                  disabled={updateBusy}
+                  onClick={() => void installReadyUpdate()}
+                >
+                  Установить и перезапустить
+                </button>
+              )}
+            </div>
+
+            {update.checkedAt && (
+              <p className="text-[11px] text-slate-500">
+                Последняя проверка: {formatDate(update.checkedAt)}
+              </p>
+            )}
+          </div>
+        )}
+
+        <p className="text-xs text-slate-500">
+          Скачанное обновление устанавливается при закрытии приложения или сразу по кнопке.
+          В dev-режиме автообновление недоступно.
         </p>
       </section>
 

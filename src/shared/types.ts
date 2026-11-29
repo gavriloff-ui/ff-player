@@ -144,6 +144,7 @@ export interface AppSettings {
   autoStart: boolean
   screenBlank: boolean
   monitorPower: boolean
+  autoUpdate: boolean
 }
 
 export interface HealthInfo {
@@ -193,6 +194,26 @@ export interface SystemEvent {
   message: string
   meta: unknown
   createdAt: string
+}
+
+export type UpdateState =
+  | 'disabled'
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'current'
+  | 'error'
+
+export interface UpdateStatus {
+  state: UpdateState
+  currentVersion: string
+  availableVersion: string | null
+  downloadedVersion: string | null
+  progress: number
+  message: string | null
+  checkedAt: string | null
 }
 
 export interface PlayerApi {

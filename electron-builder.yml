@@ -24,6 +24,12 @@ win:
       arch:
         - x64
 
+publish:
+  provider: github
+  owner: gavriloff-ui
+  repo: ff-player-releases
+  releaseType: release
+
 nsis:
   artifactName: ff-player-setup-${version}-${arch}.${ext}
   oneClick: false

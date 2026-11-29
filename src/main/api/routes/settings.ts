@@ -4,6 +4,7 @@ import { settingsPatchSchema } from '../../../shared/schemas'
 import { getSettings, updateSettings } from '../../services/settings'
 import { setMonitorPower } from '../../services/monitor'
 import { screenScheduler } from '../../services/screen'
+import { checkForUpdates } from '../../services/updater'
 import { requireAuth } from '../guards'
 
 export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -22,6 +23,9 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     }
     if ('monitorPower' in parsed.data) {
       setMonitorPower(parsed.data.monitorPower ? !screenScheduler.isBlank() : true)
+    }
+    if (parsed.data.autoUpdate) {
+      void checkForUpdates('auto')
     }
     if ('autoStart' in parsed.data && app.isPackaged && process.platform === 'win32') {
       app.setLoginItemSettings({ openAtLogin: parsed.data.autoStart })

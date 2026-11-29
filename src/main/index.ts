@@ -10,6 +10,7 @@ import { setPlayerWindow, updatePlayerState } from './services/playerBridge'
 import { screenScheduler } from './services/screen'
 import { finalizeSession } from './services/sessions'
 import { getSettings } from './services/settings'
+import { startUpdater, stopUpdater } from './services/updater'
 import { createMainWindow, getMainWindow } from './window'
 
 let apiServer: FastifyInstance | null = null
@@ -65,6 +66,7 @@ if (!gotTheLock) {
       powerBlockerId = powerSaveBlocker.start('prevent-display-sleep')
       adEngine.start()
       screenScheduler.start()
+      void startUpdater()
 
       try {
         apiServer = await startApiServer()
@@ -95,6 +97,7 @@ if (!gotTheLock) {
   app.on('before-quit', () => {
     adEngine.stop()
     screenScheduler.stop()
+    stopUpdater()
     finalizeSession()
     if (powerBlockerId !== null) {
       powerSaveBlocker.stop(powerBlockerId)

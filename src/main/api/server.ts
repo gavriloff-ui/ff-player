@@ -24,6 +24,7 @@ import { scheduleRoutes } from './routes/schedules'
 import { screenRoutes } from './routes/screen'
 import { settingsRoutes } from './routes/settings'
 import { statsRoutes } from './routes/stats'
+import { updateRoutes } from './routes/update'
 
 interface WsClient {
   readyState: number
@@ -56,6 +57,7 @@ export async function startApiServer(): Promise<FastifyInstance> {
   await server.register(scheduleRoutes)
   await server.register(screenRoutes)
   await server.register(logRoutes)
+  await server.register(updateRoutes)
 
   server.get('/ws', { websocket: true }, (socket, request) => {
     const client = socket as unknown as WsClient
