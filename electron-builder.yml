@@ -25,7 +25,7 @@ win:
         - x64
 
 nsis:
-  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+  artifactName: ff-player-setup-${version}-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
@@ -34,7 +34,7 @@ nsis:
   shortcutName: FF Player
 
 portable:
-  artifactName: ${productName}-Portable-${version}-${arch}.${ext}
+  artifactName: ff-player-portable-${version}-${arch}.${ext}
 
 linux:
   target:
