@@ -80,6 +80,10 @@ npm run dev
 | `npm run pack:win` | Сборка установщика Windows |
 | `npm run pack:linux` | Сборка AppImage |
 
+Сборка для Windows также запускается в GitHub Actions (`.github/workflows/windows.yml`)
+на каждый push в `main`, по тегам `v*` и вручную. Готовые `.exe` лежат в артефактах
+соответствующего запуска.
+
 ## Данные приложения
 
 - Windows: `%APPDATA%\ff-player\`
