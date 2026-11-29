@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
+  <title id="title">Настройка онлайн-радио</title><desc id="desc">Схема блока Онлайн-радио в настройках FF Player.</desc>
+  <rect width="1200" height="650" fill="#020617"/><rect x="45" y="35" width="1110" height="570" rx="18" fill="#0f172a" stroke="#334155"/>
+  <text x="85" y="88" fill="#f8fafc" font-family="Arial, sans-serif" font-size="27" font-weight="700">FF Player</text><text x="85" y="115" fill="#94a3b8" font-family="Arial, sans-serif" font-size="15">Панель управления · Настройки</text>
+  <rect x="85" y="158" width="1030" height="330" rx="14" fill="#111c31" stroke="#1e293b"/><text x="115" y="204" fill="#94a3b8" font-family="Arial, sans-serif" font-size="15" font-weight="700">ОНЛАЙН-РАДИО</text>
+  <text x="115" y="237" fill="#cbd5e1" font-family="Arial, sans-serif" font-size="15">Заменяет звук IPTV, сохраняя картинку канала. Во время рекламы радио приглушается.</text>
+  <text x="115" y="290" fill="#94a3b8" font-family="Arial, sans-serif" font-size="14">URL радиопотока</text><rect x="115" y="306" width="610" height="50" rx="8" fill="#020617" stroke="#38bdf8" stroke-width="2"/><text x="133" y="338" fill="#e2e8f0" font-family="Arial, sans-serif" font-size="15">https://radio.example/live.mp3</text>
+  <rect x="742" y="306" width="188" height="50" rx="8" fill="#0284c7"/><text x="761" y="337" fill="#fff" font-family="Arial, sans-serif" font-size="14" font-weight="700">Сохранить и включить</text>
+  <rect x="115" y="387" width="154" height="42" rx="8" fill="#0f172a" stroke="#475569"/><text x="137" y="413" fill="#e2e8f0" font-family="Arial, sans-serif" font-size="14">Выключить радио</text><rect x="282" y="387" width="112" height="42" rx="8" fill="#0f172a" stroke="#475569"/><text x="305" y="413" fill="#e2e8f0" font-family="Arial, sans-serif" font-size="14">Удалить URL</text>
+  <rect x="85" y="522" width="1030" height="48" rx="10" fill="#064e3b"/><circle cx="114" cy="546" r="8" fill="#34d399"/><text x="133" y="552" fill="#d1fae5" font-family="Arial, sans-serif" font-size="15">Радио включено: звук IPTV отключён, картинка канала остаётся на экране.</text>
+  <path d="M427 293 L427 272 L532 272" fill="none" stroke="#38bdf8" stroke-width="3"/><circle cx="427" cy="293" r="5" fill="#38bdf8"/><text x="455" y="267" fill="#7dd3fc" font-family="Arial, sans-serif" font-size="15" font-weight="700">1. Вставьте прямую ссылку</text>
+  <path d="M837 293 L837 255 L1025 255" fill="none" stroke="#38bdf8" stroke-width="3"/><circle cx="837" cy="293" r="5" fill="#38bdf8"/><text x="861" y="249" fill="#7dd3fc" font-family="Arial, sans-serif" font-size="15" font-weight="700">2. Сохраните и включите</text>
+</svg>
