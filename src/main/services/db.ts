@@ -147,4 +147,20 @@ function migrate(database: Database.Database): void {
     database.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1')
     database.pragma('user_version = 2')
   }
+
+  if (version < 3) {
+    database.exec(`
+      CREATE TABLE campaign_items (
+        id TEXT PRIMARY KEY,
+        campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        asset_id TEXT NOT NULL REFERENCES ad_assets(id) ON DELETE CASCADE,
+        sort_order INTEGER NOT NULL,
+        repeats INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE INDEX idx_campaign_items_campaign ON campaign_items(campaign_id, sort_order);
+      INSERT INTO campaign_items (id, campaign_id, asset_id, sort_order, repeats)
+      SELECT lower(hex(randomblob(16))), id, asset_id, 0, 1 FROM campaigns;
+    `)
+    database.pragma('user_version = 3')
+  }
 }

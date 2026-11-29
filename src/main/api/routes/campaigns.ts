@@ -26,7 +26,7 @@ export const campaignRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
     }
 
-    if (!getAsset(parsed.data.assetId)) {
+    if (!getAsset(parsed.data.assetId) || parsed.data.items?.some((item) => !getAsset(item.assetId))) {
       return reply.code(404).send({ error: 'asset_not_found' })
     }
     if (parsed.data.scheduleId && !getSchedule(parsed.data.scheduleId)) {
@@ -56,7 +56,7 @@ export const campaignRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: 'validation', issues: validated.error.issues })
     }
 
-    if (!getAsset(validated.data.assetId)) {
+    if (!getAsset(validated.data.assetId) || validated.data.items?.some((item) => !getAsset(item.assetId))) {
       return reply.code(404).send({ error: 'asset_not_found' })
     }
     if (validated.data.scheduleId && !getSchedule(validated.data.scheduleId)) {

@@ -3,6 +3,7 @@ import type {
   AdAsset,
   AdAssetKind,
   Campaign,
+  CampaignItem,
   CampaignWithRelations,
   Schedule,
   ScheduleConfig,
@@ -51,6 +52,13 @@ interface CampaignRow {
   max_per_day: number | null
   min_gap_min: number | null
   created_at: string
+}
+
+interface CampaignItemRow {
+  campaign_id: string
+  asset_id: string
+  sort_order: number
+  repeats: number
 }
 
 function mapAsset(row: AssetRow): AdAsset {
@@ -218,6 +226,30 @@ export function deleteSchedule(id: string): boolean {
 export type CampaignCreateInput = Partial<Omit<Campaign, 'id' | 'createdAt'>> & {
   name: string
   assetId: string
+  items?: Array<{ assetId: string; repeats: number }>
+}
+
+function listCampaignItems(campaignId: string, assets: Map<string, AdAsset>): CampaignItem[] {
+  const rows = getDb()
+    .prepare('SELECT campaign_id, asset_id, sort_order, repeats FROM campaign_items WHERE campaign_id = ? ORDER BY sort_order ASC')
+    .all(campaignId) as CampaignItemRow[]
+  return rows
+    .map((row) => {
+      const asset = assets.get(row.asset_id)
+      return asset
+        ? { assetId: row.asset_id, asset, sortOrder: row.sort_order, repeats: row.repeats }
+        : null
+    })
+    .filter((item): item is CampaignItem => item !== null)
+}
+
+function saveCampaignItems(campaignId: string, items: Array<{ assetId: string; repeats: number }>): void {
+  const db = getDb()
+  db.prepare('DELETE FROM campaign_items WHERE campaign_id = ?').run(campaignId)
+  const insert = db.prepare(
+    'INSERT INTO campaign_items (id, campaign_id, asset_id, sort_order, repeats) VALUES (?, ?, ?, ?, ?)'
+  )
+  items.forEach((item, index) => insert.run(randomUUID(), campaignId, item.assetId, index, item.repeats))
 }
 
 export function listCampaigns(): Campaign[] {
@@ -270,15 +302,17 @@ export function createCampaign(input: CampaignCreateInput): Campaign {
       campaign.timeTo,
       campaign.maxPerDay,
       campaign.minGapMin,
-      campaign.createdAt
-    )
+    campaign.createdAt
+  )
+
+  saveCampaignItems(campaign.id, input.items ?? [{ assetId: campaign.assetId, repeats: 1 }])
 
   return campaign
 }
 
 export function updateCampaign(
   id: string,
-  patch: Partial<Omit<Campaign, 'id' | 'createdAt'>>
+  patch: Partial<Omit<Campaign, 'id' | 'createdAt'>> & { items?: Array<{ assetId: string; repeats: number }> }
 ): Campaign | null {
   const existing = getCampaign(id)
   if (!existing) {
@@ -308,8 +342,12 @@ export function updateCampaign(
       next.timeTo,
       next.maxPerDay,
       next.minGapMin,
-      id
-    )
+    id
+  )
+
+  if (patch.items) {
+    saveCampaignItems(id, patch.items)
+  }
 
   return next
 }
@@ -331,6 +369,7 @@ export function listCampaignsWithRelations(): CampaignWithRelations[] {
       return {
         ...campaign,
         asset,
+        items: listCampaignItems(campaign.id, assets),
         schedule: campaign.scheduleId ? schedules.get(campaign.scheduleId) ?? null : null
       }
     })

@@ -81,7 +81,15 @@ export interface Campaign {
 
 export interface CampaignWithRelations extends Campaign {
   asset: AdAsset
+  items: CampaignItem[]
   schedule: Schedule | null
+}
+
+export interface CampaignItem {
+  assetId: string
+  asset: AdAsset
+  sortOrder: number
+  repeats: number
 }
 
 export interface CampaignDraft {
@@ -98,6 +106,7 @@ export interface CampaignDraft {
   timeTo: string | null
   maxPerDay: number | null
   minGapMin: number | null
+  items?: Array<{ assetId: string; repeats: number }>
 }
 
 export interface PlayerState {

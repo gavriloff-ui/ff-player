@@ -26,6 +26,7 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
   const [schedules, setSchedules] = useState<Schedule[]>([])
   const [name, setName] = useState('')
   const [assetId, setAssetId] = useState('')
+  const [items, setItems] = useState<Array<{ assetId: string; repeats: number }>>([])
   const [scheduleId, setScheduleId] = useState('')
   const [priority, setPriority] = useState(0)
   const [weight, setWeight] = useState(1)
@@ -72,8 +73,8 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
 
   async function createCampaign(event: FormEvent): Promise<void> {
     event.preventDefault()
-    if (!name.trim() || !assetId) {
-      setError('Укажите название и выберите ролик')
+    if (!name.trim() || items.length === 0) {
+      setError('Укажите название и добавьте хотя бы один ролик в блок')
       return
     }
     if ((timeFrom && !timeTo) || (!timeFrom && timeTo)) {
@@ -87,7 +88,8 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
 
     const draft: CampaignDraft = {
       name: name.trim(),
-      assetId,
+      assetId: items[0]?.assetId ?? '',
+      items,
       scheduleId: scheduleId || null,
       enabled,
       priority,
@@ -121,6 +123,7 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
     setEditingId(null)
     setName('')
     setAssetId('')
+    setItems([])
     setScheduleId('')
     setPriority(0)
     setWeight(1)
@@ -135,7 +138,8 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
   function startEdit(campaign: CampaignWithRelations): void {
     setEditingId(campaign.id)
     setName(campaign.name)
-    setAssetId(campaign.assetId)
+    setAssetId('')
+    setItems(campaign.items.map((item) => ({ assetId: item.assetId, repeats: item.repeats })))
     setScheduleId(campaign.scheduleId ?? '')
     setPriority(campaign.priority)
     setWeight(campaign.weight)
@@ -185,6 +189,24 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
     )
   }
 
+  function addItem(): void {
+    if (!assetId || items.length >= 100) return
+    setItems((current) => [...current, { assetId, repeats: 1 }])
+    setAssetId('')
+  }
+
+  function moveItem(index: number, direction: -1 | 1): void {
+    setItems((current) => {
+      const target = index + direction
+      if (target < 0 || target >= current.length) return current
+      const next = [...current]
+      const item = next[index]
+      next[index] = next[target] as { assetId: string; repeats: number }
+      next[target] = item as { assetId: string; repeats: number }
+      return next
+    })
+  }
+
   return (
     <div className="space-y-6">
       {error && (
@@ -222,7 +244,7 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
                       </span>
                     </p>
                     <p className="text-xs text-slate-500">
-                      {campaign.asset.name} · {scheduleSummary(campaign.schedule)}
+                      {campaign.items.map((item) => `${item.asset.name}${item.repeats > 1 ? ` ×${item.repeats}` : ''}`).join(' → ')} · {scheduleSummary(campaign.schedule)}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">
@@ -291,12 +313,11 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
           </label>
 
           <label className="space-y-1 text-xs uppercase tracking-wide text-slate-400">
-            Ролик
+            Добавить ролик в блок
             <select
               className={inputClass}
               value={assetId}
               onChange={(event) => setAssetId(event.target.value)}
-              required
             >
               <option value="">— выберите —</option>
               {assets.map((asset) => (
@@ -306,6 +327,33 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
               ))}
             </select>
           </label>
+
+          <div className="flex items-end">
+            <button type="button" className={ghostButtonClass} disabled={!assetId || busy} onClick={addItem}>
+              Добавить в блок
+            </button>
+          </div>
+
+          <div className="space-y-2 rounded-lg bg-slate-950/60 p-3 text-sm sm:col-span-2">
+            <p className="text-xs uppercase tracking-wide text-slate-400">Порядок роликов в блоке</p>
+            {items.length === 0 ? (
+              <p className="text-slate-500">Добавьте один или несколько роликов. Они будут показаны по порядку.</p>
+            ) : items.map((item, index) => {
+              const asset = assets.find((value) => value.id === item.assetId)
+              return (
+                <div key={`${item.assetId}-${index}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 p-2">
+                  <span className="w-5 text-slate-500">{index + 1}</span>
+                  <span className="min-w-32 flex-1 truncate">{asset?.name ?? 'Удалённый ролик'}</span>
+                  <label className="flex items-center gap-2 text-xs text-slate-400">Повторов
+                    <input className="w-16 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100" type="number" min={1} max={20} value={item.repeats} onChange={(event) => setItems((current) => current.map((value, itemIndex) => itemIndex === index ? { ...value, repeats: Math.max(1, Math.min(20, Number(event.target.value) || 1)) } : value))} />
+                  </label>
+                  <button type="button" className={ghostButtonClass} disabled={index === 0 || busy} onClick={() => moveItem(index, -1)}>↑</button>
+                  <button type="button" className={ghostButtonClass} disabled={index === items.length - 1 || busy} onClick={() => moveItem(index, 1)}>↓</button>
+                  <button type="button" className={dangerButtonClass} disabled={busy} onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Убрать</button>
+                </div>
+              )
+            })}
+          </div>
 
           <label className="space-y-1 text-xs uppercase tracking-wide text-slate-400">
             Расписание

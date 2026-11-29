@@ -133,7 +133,12 @@ export const campaignInputSchema = z
     timeFrom: z.string().regex(TIME_PATTERN).nullable().optional(),
     timeTo: z.string().regex(TIME_PATTERN).nullable().optional(),
     maxPerDay: z.number().int().min(1).max(1000).nullable().optional(),
-    minGapMin: z.number().int().min(0).max(10080).nullable().optional()
+    minGapMin: z.number().int().min(0).max(10080).nullable().optional(),
+    items: z
+      .array(z.object({ assetId: z.string().min(1), repeats: z.number().int().min(1).max(20) }))
+      .min(1)
+      .max(100)
+      .optional()
   })
   .superRefine((value, ctx) => {
     if ((value.timeFrom === null) !== (value.timeTo === null) && value.timeFrom !== undefined) {
@@ -157,7 +162,8 @@ export const campaignUpdateSchema = z.object({
   timeFrom: z.string().regex(TIME_PATTERN).nullable().optional(),
   timeTo: z.string().regex(TIME_PATTERN).nullable().optional(),
   maxPerDay: z.number().int().min(1).max(1000).nullable().optional(),
-  minGapMin: z.number().int().min(0).max(10080).nullable().optional()
+  minGapMin: z.number().int().min(0).max(10080).nullable().optional(),
+  items: z.array(z.object({ assetId: z.string().min(1), repeats: z.number().int().min(1).max(20) })).min(1).max(100).optional()
 })
 
 export const adRenameSchema = z.object({

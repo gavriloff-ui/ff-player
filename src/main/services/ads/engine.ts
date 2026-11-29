@@ -27,6 +27,7 @@ interface CurrentAd {
   asset: AdAsset
   campaignId: string | null
   startedAt: number
+  queue: Array<{ asset: AdAsset; campaignId: string | null }>
 }
 
 interface Candidate {
@@ -118,7 +119,7 @@ class AdEngine {
       return false
     }
 
-    this.begin(asset, campaignId, trigger, state.channelId)
+    this.begin(asset, campaignId, trigger, state.channelId, [])
     return true
   }
 
@@ -140,8 +141,14 @@ class AdEngine {
     }
 
     this.clearGuard()
-    this.current = null
-    updatePlayerState({ adPlaying: false })
+    const next = current.queue.shift()
+    if (next) {
+      this.current = null
+      this.begin(next.asset, next.campaignId, 'schedule', getPlayerState().channelId, current.queue)
+    } else {
+      this.current = null
+      updatePlayerState({ adPlaying: false })
+    }
   }
 
   private tick(): void {
@@ -164,7 +171,11 @@ class AdEngine {
 
     if (due.length > 0) {
       const chosen = pickCampaign(due.map((candidate) => candidate.campaign))
-      this.begin(chosen.asset, chosen.id, 'schedule', state.channelId)
+      const queue = chosen.items.flatMap((item) =>
+        Array.from({ length: item.repeats }, () => ({ asset: item.asset, campaignId: chosen.id }))
+      )
+      const first = queue.shift()
+      if (first) this.begin(first.asset, first.campaignId, 'schedule', state.channelId, queue)
       return
     }
 
@@ -257,7 +268,7 @@ class AdEngine {
     this.prepared = { key, dueAt: next.dueAt }
     sendPlayerCommand({
       type: 'ad-prepare',
-      ad: toPlayback(next.campaign.asset, next.campaign.id)
+      ad: toPlayback(next.campaign.items[0]?.asset ?? next.campaign.asset, next.campaign.id)
     })
   }
 
@@ -265,7 +276,8 @@ class AdEngine {
     asset: AdAsset,
     campaignId: string | null,
     trigger: 'manual' | 'schedule',
-    channelId: string | null
+    channelId: string | null,
+    queue: Array<{ asset: AdAsset; campaignId: string | null }>
   ): void {
     const playId = startAdPlay({
       campaignId,
@@ -274,7 +286,7 @@ class AdEngine {
       trigger
     })
 
-    this.current = { playId, asset, campaignId, startedAt: Date.now() }
+    this.current = { playId, asset, campaignId, startedAt: Date.now(), queue }
     this.prepared = null
     updatePlayerState({ adPlaying: true })
 
