@@ -11,6 +11,7 @@ import {
   ghostButtonClass,
   inputClass
 } from './ui'
+import { useConfirm } from './ConfirmDialog'
 
 interface UploadState {
   index: number
@@ -29,6 +30,7 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
   const [uploadState, setUploadState] = useState<UploadState | null>(null)
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const { confirm, dialog } = useConfirm()
 
   const refresh = useCallback(async () => {
     try {
@@ -114,7 +116,13 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
   }
 
   async function remove(asset: AdAsset): Promise<void> {
-    if (!window.confirm(`Удалить ролик «${asset.name}»?`)) {
+    if (
+      !(await confirm({
+        title: 'Удалить ролик?',
+        message: `Ролик «${asset.name}» будет удалён вместе со связанными кампаниями.`,
+        confirmLabel: 'Удалить'
+      }))
+    ) {
       return
     }
 
@@ -170,6 +178,7 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
 
   return (
     <div className="space-y-6">
+      {dialog}
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
           {error}

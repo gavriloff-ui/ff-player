@@ -11,6 +11,7 @@ import {
   scheduleSummary,
   WEEK_DAYS
 } from './ui'
+import { useConfirm } from './ConfirmDialog'
 
 const KIND_LABELS: Record<string, string> = {
   ad_interval: 'Каждые N минут',
@@ -30,6 +31,8 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6, 0])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const { confirm, dialog } = useConfirm()
 
   const refresh = useCallback(async () => {
     try {
@@ -109,7 +112,13 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
   }
 
   async function remove(schedule: Schedule): Promise<void> {
-    if (!window.confirm(`Удалить расписание «${schedule.name}»?`)) {
+    if (
+      !(await confirm({
+        title: 'Удалить расписание?',
+        message: `Расписание «${schedule.name}» будет удалено.`,
+        confirmLabel: 'Удалить'
+      }))
+    ) {
       return
     }
 
@@ -132,6 +141,7 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
 
   return (
     <div className="space-y-6">
+      {dialog}
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
           {error}

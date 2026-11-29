@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import type { Channel, ChannelImportResult } from '@shared/types'
 import { api, ApiError } from '@renderer/lib/api'
 import { buttonClass, cardClass, errorText, ghostButtonClass, inputClass } from './ui'
+import { useConfirm } from './ConfirmDialog'
 
 export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [channels, setChannels] = useState<Channel[]>([])
@@ -11,6 +12,7 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const importInput = useRef<HTMLInputElement>(null)
+  const { confirm, dialog } = useConfirm()
 
   const refresh = useCallback(async () => {
     try {
@@ -79,7 +81,13 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
   }
 
   async function removeChannel(channel: Channel): Promise<void> {
-    if (!window.confirm(`Удалить канал «${channel.name}»?`)) {
+    if (
+      !(await confirm({
+        title: 'Удалить канал?',
+        message: `Канал «${channel.name}» будет удалён из списка.`,
+        confirmLabel: 'Удалить'
+      }))
+    ) {
       return
     }
 
@@ -112,6 +120,7 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
 
   return (
     <div className="space-y-6">
+      {dialog}
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
           {error}

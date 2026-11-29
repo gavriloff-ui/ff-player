@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { AppSettings, UpdateStatus } from '@shared/types'
 import { api, ApiError, setToken } from '@renderer/lib/api'
 import { buttonClass, cardClass, errorText, formatDate, ghostButtonClass, inputClass } from './ui'
+import { useConfirm } from './ConfirmDialog'
 
 const UPDATE_LABELS: Record<UpdateStatus['state'], string> = {
   disabled: 'недоступно',
@@ -41,6 +42,8 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
 
   const [update, setUpdate] = useState<UpdateStatus | null>(null)
   const [updateBusy, setUpdateBusy] = useState(false)
+
+  const { confirm: askConfirm, dialog: confirmDialog } = useConfirm()
 
   const refresh = useCallback(async () => {
     try {
@@ -156,7 +159,14 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
   }
 
   async function installReadyUpdate(): Promise<void> {
-    if (!window.confirm('Установить обновление и перезапустить приложение?')) {
+    if (
+      !(await askConfirm({
+        title: 'Установить обновление?',
+        message: 'Приложение перезапустится, чтобы применить обновление.',
+        confirmLabel: 'Установить',
+        danger: false
+      }))
+    ) {
       return
     }
 
@@ -193,6 +203,7 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
           {error}

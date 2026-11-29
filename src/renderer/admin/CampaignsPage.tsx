@@ -19,6 +19,7 @@ import {
   scheduleSummary,
   WEEK_DAYS
 } from './ui'
+import { useConfirm } from './ConfirmDialog'
 
 export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [campaigns, setCampaigns] = useState<CampaignWithRelations[]>([])
@@ -39,6 +40,8 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const { confirm, dialog } = useConfirm()
 
   const refresh = useCallback(async () => {
     try {
@@ -165,7 +168,13 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
   }
 
   async function remove(campaign: CampaignWithRelations): Promise<void> {
-    if (!window.confirm(`Удалить кампанию «${campaign.name}»?`)) {
+    if (
+      !(await confirm({
+        title: 'Удалить кампанию?',
+        message: `Кампания «${campaign.name}» будет удалена.`,
+        confirmLabel: 'Удалить'
+      }))
+    ) {
       return
     }
 
@@ -209,6 +218,7 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
 
   return (
     <div className="space-y-6">
+      {dialog}
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
           {error}

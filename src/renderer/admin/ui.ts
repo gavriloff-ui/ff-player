@@ -13,6 +13,9 @@ export const ghostButtonClass =
 export const dangerButtonClass =
   'inline-flex items-center justify-center rounded-lg border border-rose-900 px-3 py-2 text-sm text-rose-300 transition hover:border-rose-600 disabled:opacity-50'
 
+export const dangerSolidButtonClass =
+  'inline-flex items-center justify-center rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50'
+
 export const cardClass = 'space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5'
 
 export const labelClass = 'space-y-1 text-xs uppercase tracking-wide text-slate-400'
