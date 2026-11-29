@@ -20,8 +20,8 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     if ('screenBlank' in parsed.data) {
       screenScheduler.refresh()
     }
-    if ('monitorPower' in parsed.data && !parsed.data.monitorPower) {
-      setMonitorPower(true)
+    if ('monitorPower' in parsed.data) {
+      setMonitorPower(parsed.data.monitorPower ? !screenScheduler.isBlank() : true)
     }
     if ('autoStart' in parsed.data && app.isPackaged && process.platform === 'win32') {
       app.setLoginItemSettings({ openAtLogin: parsed.data.autoStart })
