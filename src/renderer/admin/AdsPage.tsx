@@ -12,13 +12,21 @@ import {
   inputClass
 } from './ui'
 
+interface UploadState {
+  index: number
+  total: number
+  fileName: string
+  percent: number
+  phase: 'upload' | 'processing'
+}
+
 export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [assets, setAssets] = useState<AdAsset[]>([])
   const [files, setFiles] = useState<File[]>([])
   const [durationSec, setDurationSec] = useState(10)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [uploadProgress, setUploadProgress] = useState<string | null>(null)
+  const [uploadState, setUploadState] = useState<UploadState | null>(null)
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -53,9 +61,23 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
     const failed: string[] = []
     try {
       for (const [index, file] of files.entries()) {
-        setUploadProgress(`Обработка ${index + 1} из ${files.length}: ${file.name}`)
+        setUploadState({
+          index,
+          total: files.length,
+          fileName: file.name,
+          percent: 0,
+          phase: 'upload'
+        })
         try {
-          await api.uploadAd(file, file.name, durationSec)
+          await api.uploadAd(file, file.name, durationSec, (progress) => {
+            setUploadState({
+              index,
+              total: files.length,
+              fileName: file.name,
+              percent: progress.percent,
+              phase: progress.percent >= 100 ? 'processing' : 'upload'
+            })
+          })
           uploaded += 1
         } catch (err) {
           failed.push(`${file.name} (${errorText(err)})`)
@@ -81,7 +103,7 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
       setError(errorText(err))
     } finally {
       setBusy(false)
-      setUploadProgress(null)
+      setUploadState(null)
     }
   }
 
@@ -138,6 +160,13 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
       setBusy(false)
     }
   }
+
+  const overallPercent = uploadState
+    ? Math.min(
+        100,
+        Math.round(((uploadState.index + uploadState.percent / 100) / uploadState.total) * 100)
+      )
+    : 0
 
   return (
     <div className="space-y-6">
@@ -261,9 +290,37 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
             </div>
           )}
 
+          {uploadState && (
+            <div className="space-y-1 sm:col-span-2">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span className="truncate">
+                  {uploadState.phase === 'processing'
+                    ? 'Обработка на сервере'
+                    : 'Загрузка на сервер'}{' '}
+                  · файл {uploadState.index + 1} из {uploadState.total}
+                </span>
+                <span className="ml-3 shrink-0 tabular-nums">{overallPercent}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full rounded-full bg-sky-500 transition-all duration-300 ${
+                    uploadState.phase === 'processing' ? 'animate-pulse' : ''
+                  }`}
+                  style={{ width: `${overallPercent}%` }}
+                />
+              </div>
+              <p className="flex items-center justify-between gap-3 text-xs text-slate-500">
+                <span className="truncate">{uploadState.fileName}</span>
+                <span className="shrink-0 tabular-nums">
+                  {uploadState.phase === 'processing' ? 'сервер…' : `${uploadState.percent}%`}
+                </span>
+              </p>
+            </div>
+          )}
+
           <div className="sm:col-span-2">
             <button type="submit" className={buttonClass} disabled={busy}>
-              {busy ? uploadProgress ?? 'Обработка…' : `Загрузить${files.length ? ` (${files.length})` : ''}`}
+              {busy ? 'Обработка…' : `Загрузить${files.length ? ` (${files.length})` : ''}`}
             </button>
           </div>
         </form>

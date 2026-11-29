@@ -81,6 +81,67 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+export interface UploadProgress {
+  loaded: number
+  total: number
+  percent: number
+}
+
+/** Uploads multipart data via XHR so the browser can report real upload progress. */
+function uploadWithProgress<T>(
+  path: string,
+  body: FormData,
+  onProgress?: (progress: UploadProgress) => void
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${API_BASE}${path}`)
+    xhr.responseType = 'text'
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    }
+
+    xhr.upload.onprogress = (event: ProgressEvent): void => {
+      if (!onProgress) {
+        return
+      }
+      const total = event.lengthComputable ? event.total : 0
+      const percent = total > 0 ? Math.min(100, Math.round((event.loaded / total) * 100)) : 0
+      onProgress({ loaded: event.loaded, total, percent })
+    }
+
+    xhr.onload = (): void => {
+      let payload: unknown
+      if (xhr.responseText) {
+        try {
+          payload = JSON.parse(xhr.responseText) as unknown
+        } catch {
+          payload = xhr.responseText
+        }
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        if (xhr.status === 401) {
+          setToken(null)
+        }
+        const message =
+          payload && typeof payload === 'object' && 'error' in payload
+            ? String((payload as { error?: unknown }).error)
+            : xhr.statusText || 'request_failed'
+        reject(new ApiError(xhr.status || 0, message))
+        return
+      }
+
+      resolve(payload as T)
+    }
+
+    xhr.onerror = (): void => reject(new ApiError(0, 'network_error'))
+    xhr.onabort = (): void => reject(new ApiError(0, 'upload_aborted'))
+
+    xhr.send(body)
+  })
+}
+
 export function mediaUrl(relative: string): string {
   const segments = relative
     .split('/')
@@ -204,14 +265,16 @@ export const api = {
     URL.revokeObjectURL(url)
   },
 
-  uploadAd: (file: File, name: string, durationSec: number) => {
+  uploadAd: (
+    file: File,
+    name: string,
+    durationSec: number,
+    onProgress?: (progress: UploadProgress) => void
+  ) => {
     const form = new FormData()
     form.append('file', file)
     const params = new URLSearchParams({ name, durationSec: String(durationSec) })
-    return request<AdAsset>(`/api/ads/upload?${params.toString()}`, {
-      method: 'POST',
-      body: form
-    })
+    return uploadWithProgress<AdAsset>(`/api/ads/upload?${params.toString()}`, form, onProgress)
   },
 
   renameAd: (id: string, name: string) =>
