@@ -1,0 +1,90 @@
+import type { FastifyPluginAsync } from 'fastify'
+import { statsRangeSchema } from '../../../shared/schemas'
+import type { StatsSummary } from '../../../shared/types'
+import { getDb } from '../../services/db'
+import { requireAuth } from '../guards'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function resolveRange(query: unknown): { from: string; to: string } {
+  const parsed = statsRangeSchema.safeParse(query)
+  const now = new Date()
+  const to = parsed.success && parsed.data.to ? new Date(parsed.data.to) : now
+  const from =
+    parsed.success && parsed.data.from ? new Date(parsed.data.from) : new Date(to.getTime() - 7 * DAY_MS)
+
+  return { from: from.toISOString(), to: to.toISOString() }
+}
+
+export const statsRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.addHook('preHandler', requireAuth)
+
+  fastify.get('/api/stats/summary', async (request): Promise<StatsSummary> => {
+    const range = resolveRange(request.query)
+    const db = getDb()
+
+    const ads = db
+      .prepare(
+        'SELECT COUNT(*) AS plays, COALESCE(SUM(completed), 0) AS completed FROM ad_plays WHERE started_at >= ? AND started_at <= ?'
+      )
+      .get(range.from, range.to) as { plays: number; completed: number }
+
+    const sessions = db
+      .prepare(
+        'SELECT COALESCE(SUM(seconds), 0) AS seconds FROM channel_sessions WHERE started_at >= ? AND started_at <= ?'
+      )
+      .get(range.from, range.to) as { seconds: number }
+
+    const errors = db
+      .prepare(
+        "SELECT COUNT(*) AS count FROM system_events WHERE level = 'error' AND created_at >= ? AND created_at <= ?"
+      )
+      .get(range.from, range.to) as { count: number }
+
+    return {
+      from: range.from,
+      to: range.to,
+      adPlays: ads.plays,
+      adCompleted: ads.completed,
+      watchSeconds: sessions.seconds,
+      errors: errors.count
+    }
+  })
+
+  fastify.get('/api/stats/export.csv', async (request, reply) => {
+    const range = resolveRange(request.query)
+    const rows = getDb()
+      .prepare(
+        'SELECT started_at, ended_at, asset_id, channel_id, watched_ms, completed, trigger FROM ad_plays WHERE started_at >= ? AND started_at <= ? ORDER BY started_at ASC'
+      )
+      .all(range.from, range.to) as Array<{
+      started_at: string
+      ended_at: string | null
+      asset_id: string
+      channel_id: string | null
+      watched_ms: number
+      completed: number
+      trigger: string
+    }>
+
+    const header = 'started_at,ended_at,asset_id,channel_id,watched_ms,completed,trigger'
+    const lines = rows.map((row) =>
+      [
+        row.started_at,
+        row.ended_at ?? '',
+        row.asset_id,
+        row.channel_id ?? '',
+        row.watched_ms,
+        row.completed,
+        row.trigger
+      ]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(',')
+    )
+
+    reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', 'attachment; filename="ad-plays.csv"')
+    return `\uFEFF${[header, ...lines].join('\n')}\n`
+  })
+}

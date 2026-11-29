@@ -1,0 +1,40 @@
+appId: ru.gavriloff.ffplayer
+productName: FF Player
+copyright: Copyright © 2026 Gavriloff
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+
+asarUnpack:
+  - node_modules/better-sqlite3/**
+  - node_modules/ffmpeg-static/**
+  - node_modules/ffprobe-static/**
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: FF Player
+
+linux:
+  target:
+    - AppImage
+  category: AudioVideo
+  artifactName: ${productName}-${version}-${arch}.${ext}

@@ -1,0 +1,26 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { PlayerApi, PlayerCommand, PlayerState } from '../shared/types'
+
+const api: PlayerApi = {
+  getState: () => ipcRenderer.invoke('player:get-state') as Promise<PlayerState>,
+
+  reportState: (patch) => ipcRenderer.invoke('player:report', patch) as Promise<boolean>,
+
+  onState: (callback) => {
+    const listener = (_event: IpcRendererEvent, state: PlayerState): void => callback(state)
+    ipcRenderer.on('player:state', listener)
+    return () => {
+      ipcRenderer.removeListener('player:state', listener)
+    }
+  },
+
+  onCommand: (callback) => {
+    const listener = (_event: IpcRendererEvent, command: PlayerCommand): void => callback(command)
+    ipcRenderer.on('player:command', listener)
+    return () => {
+      ipcRenderer.removeListener('player:command', listener)
+    }
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)

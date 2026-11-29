@@ -1,0 +1,128 @@
+export interface Channel {
+  id: string
+  name: string
+  url: string
+  logo: string | null
+  sortOrder: number
+  enabled: boolean
+  createdAt: string
+}
+
+export type AdAssetKind = 'video' | 'image'
+
+export interface AdAsset {
+  id: string
+  name: string
+  kind: AdAssetKind
+  sourceFile: string
+  playFile: string
+  mime: string
+  durationMs: number
+  width: number | null
+  height: number | null
+  sizeBytes: number
+  thumb: string | null
+  createdAt: string
+}
+
+export type ScheduleKind = 'ad_interval' | 'ad_cron' | 'ad_manual' | 'screen_on' | 'screen_off'
+
+export interface IntervalScheduleConfig {
+  everyMinutes: number
+  anchor: 'playback' | 'clock'
+}
+
+export interface CronScheduleConfig {
+  times: string[]
+  days: number[]
+}
+
+export type ScheduleConfig = IntervalScheduleConfig | CronScheduleConfig | Record<string, never>
+
+export interface Schedule {
+  id: string
+  name: string
+  kind: ScheduleKind
+  config: ScheduleConfig
+  enabled: boolean
+  createdAt: string
+}
+
+export interface Campaign {
+  id: string
+  name: string
+  assetId: string
+  scheduleId: string | null
+  enabled: boolean
+  priority: number
+  weight: number
+  startsAt: string | null
+  endsAt: string | null
+  daysMask: number
+  timeFrom: string | null
+  timeTo: string | null
+  maxPerDay: number | null
+  minGapMin: number | null
+  createdAt: string
+}
+
+export interface PlayerState {
+  channelId: string | null
+  channelName: string | null
+  channelUrl: string | null
+  playing: boolean
+  muted: boolean
+  volume: number
+  adPlaying: boolean
+  startedAt: string | null
+  updatedAt: string
+}
+
+export type PlayerCommand =
+  | { type: 'play' }
+  | { type: 'pause' }
+  | { type: 'stop' }
+  | { type: 'volume'; volume: number }
+  | { type: 'channel'; channelId: string; channelName: string; channelUrl: string }
+
+export interface AppSettings {
+  panelPort: number
+  adsEnabled: boolean
+  volume: number
+  kiosk: boolean
+  autoStart: boolean
+  screenBlank: boolean
+}
+
+export interface HealthInfo {
+  ok: true
+  version: string
+  uptimeSec: number
+  player: PlayerState
+  adsEnabled: boolean
+}
+
+export interface AuthStatus {
+  initialized: boolean
+}
+
+export interface LoginResult {
+  token: string
+  login: string
+}
+
+export interface StatsSummary {
+  from: string
+  to: string
+  adPlays: number
+  adCompleted: number
+  watchSeconds: number
+  errors: number
+}
+
+export interface PlayerApi {
+  getState: () => Promise<PlayerState>
+  reportState: (patch: Partial<PlayerState>) => Promise<boolean>
+  onState: (callback: (state: PlayerState) => void) => () => void
+  onCommand: (callback: (command: PlayerCommand) => void) => () => void
+}

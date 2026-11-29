@@ -1,0 +1,47 @@
+import type { FastifyPluginAsync } from 'fastify'
+import { channelInputSchema, channelUpdateSchema } from '../../../shared/schemas'
+import {
+  createChannel,
+  deleteChannel,
+  getChannel,
+  listChannels,
+  updateChannel
+} from '../../services/channels'
+import { requireAuth } from '../guards'
+
+export const channelRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.addHook('preHandler', requireAuth)
+
+  fastify.get('/api/channels', async () => listChannels())
+
+  fastify.post('/api/channels', async (request, reply) => {
+    const parsed = channelInputSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
+    }
+    return reply.code(201).send(createChannel(parsed.data))
+  })
+
+  fastify.put('/api/channels/:id', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const parsed = channelUpdateSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
+    }
+
+    const channel = updateChannel(id, parsed.data)
+    if (!channel) {
+      return reply.code(404).send({ error: 'channel_not_found' })
+    }
+    return channel
+  })
+
+  fastify.delete('/api/channels/:id', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    if (!getChannel(id)) {
+      return reply.code(404).send({ error: 'channel_not_found' })
+    }
+    deleteChannel(id)
+    return { ok: true }
+  })
+}
