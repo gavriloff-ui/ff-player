@@ -59,10 +59,13 @@ export async function probeMedia(filePath: string): Promise<ProbeResult> {
   const data = JSON.parse(stdout) as ProbeData
   const video = data.streams?.find((stream) => stream.codec_type === 'video')
   const audio = data.streams?.find((stream) => stream.codec_type === 'audio')
-  const durationSec = Number(data.format?.duration ?? video?.duration ?? 0)
+  const durationSec =
+    [data.format?.duration, video?.duration]
+      .map((value) => Number(value))
+      .find((value) => Number.isFinite(value) && value > 0) ?? 0
 
   return {
-    durationMs: Number.isFinite(durationSec) && durationSec > 0 ? Math.round(durationSec * 1000) : 0,
+    durationMs: durationSec > 0 ? Math.round(durationSec * 1000) : 0,
     width: video?.width ?? null,
     height: video?.height ?? null,
     videoCodec: video?.codec_name ?? null,

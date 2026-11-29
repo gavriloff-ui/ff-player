@@ -74,7 +74,10 @@ export async function ingestUploadedAd(input: {
     let durationMs = probe.durationMs
 
     if (kind === 'image') {
-      const seconds = Math.min(3600, Math.max(1, Math.round(input.durationSec ?? 10)))
+      const requested = input.durationSec
+      const seconds = Number.isFinite(requested)
+        ? Math.min(3600, Math.max(1, Math.round(requested as number)))
+        : 10
       durationMs = seconds * 1000
       playRel = `play/${id}.mp4`
       await convertImageToVideo(sourceAbs, adPath(playRel), seconds)
