@@ -5,16 +5,22 @@ import fastifyStatic from '@fastify/static'
 import fastifyWebsocket from '@fastify/websocket'
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PlayerState } from '../../shared/types'
+import { getAdsDir } from '../services/ads/storage'
 import { verifyToken } from '../services/auth'
 import { logger } from '../services/logger'
 import { getPlayerState, subscribePlayerState } from '../services/playerBridge'
 import { getSettings } from '../services/settings'
+import { adRoutes } from './routes/ads'
 import { authRoutes } from './routes/auth'
+import { campaignRoutes } from './routes/campaigns'
 import { channelRoutes } from './routes/channels'
 import { healthRoutes } from './routes/health'
 import { playerRoutes } from './routes/player'
+import { scheduleRoutes } from './routes/schedules'
+import { screenRoutes } from './routes/screen'
 import { settingsRoutes } from './routes/settings'
 import { statsRoutes } from './routes/stats'
 
@@ -44,6 +50,10 @@ export async function startApiServer(): Promise<FastifyInstance> {
   await server.register(playerRoutes)
   await server.register(settingsRoutes)
   await server.register(statsRoutes)
+  await server.register(adRoutes)
+  await server.register(campaignRoutes)
+  await server.register(scheduleRoutes)
+  await server.register(screenRoutes)
 
   server.get('/ws', { websocket: true }, (socket, request) => {
     const client = socket as unknown as WsClient
@@ -72,19 +82,40 @@ export async function startApiServer(): Promise<FastifyInstance> {
     })
   })
 
-  const adminRoot = join(__dirname, '../renderer/admin')
+  await server.register(fastifyStatic, {
+    root: getAdsDir(),
+    prefix: '/media/ads/'
+  })
+
+  const rendererCandidates = [
+    join(__dirname, '../renderer'),
+    join(process.cwd(), 'out/renderer')
+  ]
+  const rendererRoot = rendererCandidates.find((dir) =>
+    existsSync(join(dir, 'admin/index.html'))
+  )
+  const adminRoot = rendererRoot ? join(rendererRoot, 'admin') : null
+
   if (process.env.ELECTRON_RENDERER_URL) {
     const devUrl = process.env.ELECTRON_RENDERER_URL
     server.get('/', async (_request, reply) => reply.redirect(`${devUrl}/admin/index.html`))
-  } else if (existsSync(join(adminRoot, 'index.html'))) {
-    await server.register(fastifyStatic, { root: adminRoot })
+  } else if (rendererRoot && adminRoot) {
+    await server.register(fastifyStatic, {
+      root: rendererRoot,
+      index: false,
+      decorateReply: false
+    })
 
-    server.setNotFoundHandler((request, reply) => {
+    server.get('/', async (_request, reply) => reply.redirect('/admin/index.html'))
+
+    server.setNotFoundHandler(async (request, reply) => {
       const url = request.raw.url ?? '/'
-      if (url.startsWith('/api/') || url.startsWith('/ws')) {
+      if (url.startsWith('/api/') || url.startsWith('/ws') || url.startsWith('/assets/')) {
         return reply.code(404).send({ error: 'not_found' })
       }
-      return reply.sendFile('index.html')
+
+      const html = await readFile(join(adminRoot, 'index.html'), 'utf8')
+      return reply.type('text/html').send(html)
     })
   }
 

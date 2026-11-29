@@ -1,10 +1,17 @@
 import type {
+  AdAsset,
+  AdStatsRow,
   AppSettings,
   AuthStatus,
+  Campaign,
+  CampaignDraft,
+  CampaignWithRelations,
   Channel,
   HealthInfo,
   LoginResult,
   PlayerCommand,
+  Schedule,
+  ScheduleDraft,
   StatsSummary
 } from '@shared/types'
 
@@ -70,6 +77,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+export function mediaUrl(relative: string): string {
+  const segments = relative
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+  return `${API_BASE}/media/ads/${segments.join('/')}`
+}
+
 export const api = {
   status: () => request<AuthStatus>('/api/auth/status'),
 
@@ -83,6 +98,12 @@ export const api = {
     request<LoginResult>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ login, password })
+    }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: true }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword })
     }),
 
   health: () => request<HealthInfo>('/api/health'),
@@ -104,6 +125,10 @@ export const api = {
       body: JSON.stringify(command)
     }),
 
+  blankScreen: () => request<{ ok: true }>('/api/screen/blank', { method: 'POST' }),
+
+  wakeScreen: () => request<{ ok: true }>('/api/screen/wake', { method: 'POST' }),
+
   settings: () => request<AppSettings>('/api/settings'),
 
   updateSettings: (patch: Partial<AppSettings>) =>
@@ -119,6 +144,75 @@ export const api = {
     const query = params.toString()
     return request<StatsSummary>(`/api/stats/summary${query ? `?${query}` : ''}`)
   },
+
+  ads: () => request<AdAsset[]>('/api/ads'),
+
+  statsAds: (from?: Date, to?: Date) => {
+    const params = new URLSearchParams()
+    if (from) params.set('from', from.toISOString())
+    if (to) params.set('to', to.toISOString())
+    const query = params.toString()
+    return request<AdStatsRow[]>(`/api/stats/ads${query ? `?${query}` : ''}`)
+  },
+
+  uploadAd: (file: File, name: string, durationSec: number) => {
+    const form = new FormData()
+    form.append('file', file)
+    const params = new URLSearchParams({ name, durationSec: String(durationSec) })
+    return request<AdAsset>(`/api/ads/upload?${params.toString()}`, {
+      method: 'POST',
+      body: form
+    })
+  },
+
+  renameAd: (id: string, name: string) =>
+    request<AdAsset>(`/api/ads/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name })
+    }),
+
+  deleteAd: (id: string) =>
+    request<{ ok: true }>(`/api/ads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  playAdNow: (assetId: string, campaignId: string | null = null) =>
+    request<{ ok: true }>('/api/ads/play-now', {
+      method: 'POST',
+      body: JSON.stringify({ assetId, campaignId })
+    }),
+
+  campaigns: () => request<CampaignWithRelations[]>('/api/campaigns'),
+
+  createCampaign: (input: CampaignDraft) =>
+    request<Campaign>('/api/campaigns', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  updateCampaign: (id: string, patch: Partial<CampaignDraft>) =>
+    request<Campaign>(`/api/campaigns/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch)
+    }),
+
+  deleteCampaign: (id: string) =>
+    request<{ ok: true }>(`/api/campaigns/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  schedules: () => request<Schedule[]>('/api/schedules'),
+
+  createSchedule: (input: ScheduleDraft) =>
+    request<Schedule>('/api/schedules', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  updateSchedule: (id: string, patch: Partial<ScheduleDraft>) =>
+    request<Schedule>(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch)
+    }),
+
+  deleteSchedule: (id: string) =>
+    request<{ ok: true }>(`/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   wsUrl: (value: string) => {
     const base = import.meta.env.DEV

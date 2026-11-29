@@ -1,10 +1,14 @@
-import { app, powerSaveBlocker } from 'electron'
+import { app, powerSaveBlocker, protocol } from 'electron'
 import type { FastifyInstance } from 'fastify'
 import { startApiServer } from './api/server'
 import { registerIpc } from './ipc'
+import { adEngine } from './services/ads/engine'
+import { registerMediaProtocol } from './services/ads/protocol'
 import { closeDb, initDb } from './services/db'
 import { logger } from './services/logger'
 import { setPlayerWindow, updatePlayerState } from './services/playerBridge'
+import { screenScheduler } from './services/screen'
+import { finalizeSession } from './services/sessions'
 import { getSettings } from './services/settings'
 import { createMainWindow, getMainWindow } from './window'
 
@@ -12,6 +16,18 @@ let apiServer: FastifyInstance | null = null
 let powerBlockerId: number | null = null
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'ffmedia',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true
+    }
+  }
+])
 
 const gotTheLock = app.requestSingleInstanceLock()
 
@@ -34,6 +50,7 @@ if (!gotTheLock) {
     .then(async () => {
       initDb()
       registerIpc()
+      registerMediaProtocol()
 
       const settings = getSettings()
       updatePlayerState({ volume: settings.volume })
@@ -41,11 +58,13 @@ if (!gotTheLock) {
       const window = createMainWindow()
       setPlayerWindow(window)
 
-      if (settings.autoStart && app.isPackaged && process.platform === 'win32') {
-        app.setLoginItemSettings({ openAtLogin: true })
+      if (app.isPackaged && process.platform === 'win32') {
+        app.setLoginItemSettings({ openAtLogin: settings.autoStart })
       }
 
       powerBlockerId = powerSaveBlocker.start('prevent-display-sleep')
+      adEngine.start()
+      screenScheduler.start()
 
       try {
         apiServer = await startApiServer()
@@ -74,6 +93,9 @@ if (!gotTheLock) {
   })
 
   app.on('before-quit', () => {
+    adEngine.stop()
+    screenScheduler.stop()
+    finalizeSession()
     if (powerBlockerId !== null) {
       powerSaveBlocker.stop(powerBlockerId)
       powerBlockerId = null

@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
-import type { PlayerState } from '../shared/types'
+import type { AdPlayerEvent, PlayerState } from '../shared/types'
+import { adEngine } from './services/ads/engine'
 import { getPlayerState, updatePlayerState } from './services/playerBridge'
 import { getSettings } from './services/settings'
 
@@ -8,6 +9,11 @@ export function registerIpc(): void {
 
   ipcMain.handle('player:report', (_event, patch: Partial<PlayerState>) => {
     updatePlayerState(patch ?? {})
+    return true
+  })
+
+  ipcMain.handle('ad:event', (_event, event: AdPlayerEvent) => {
+    adEngine.handlePlayerEvent(event)
     return true
   })
 

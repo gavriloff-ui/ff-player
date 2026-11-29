@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import type { PlayerCommand, PlayerState } from '../../shared/types'
+import { trackPlayerState } from './sessions'
 
 type Listener = (state: PlayerState) => void
 
@@ -14,6 +15,7 @@ const state: PlayerState = {
   muted: false,
   volume: 0.8,
   adPlaying: false,
+  screenBlank: false,
   startedAt: null,
   updatedAt: new Date().toISOString()
 }
@@ -32,6 +34,7 @@ export function getPlayerState(): PlayerState {
 
 export function updatePlayerState(patch: Partial<PlayerState>): PlayerState {
   Object.assign(state, patch, { updatedAt: new Date().toISOString() })
+  trackPlayerState(state)
 
   for (const listener of listeners) {
     listener(state)

@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify'
+import { app } from 'electron'
 import { settingsPatchSchema } from '../../../shared/schemas'
 import { getSettings, updateSettings } from '../../services/settings'
+import { screenScheduler } from '../../services/screen'
 import { requireAuth } from '../guards'
 
 export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -13,6 +15,13 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!parsed.success) {
       return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
     }
-    return updateSettings(parsed.data)
+    const updated = updateSettings(parsed.data)
+    if ('screenBlank' in parsed.data) {
+      screenScheduler.refresh()
+    }
+    if ('autoStart' in parsed.data && app.isPackaged && process.platform === 'win32') {
+      app.setLoginItemSettings({ openAtLogin: parsed.data.autoStart })
+    }
+    return updated
   })
 }

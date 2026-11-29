@@ -20,6 +20,23 @@ body,
   height: 100%;
   object-fit: contain;
   background: #000;
+  z-index: 1;
+}
+
+.player__ad-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.player__ad-video--visible {
+  opacity: 1;
 }
 
 .player__empty {
@@ -32,6 +49,7 @@ body,
   gap: 8px;
   text-align: center;
   color: #9ca3af;
+  z-index: 3;
 }
 
 .player__logo {
@@ -56,6 +74,7 @@ body,
   background: rgba(127, 29, 29, 0.85);
   color: #fecaca;
   font-size: 14px;
+  z-index: 7;
 }
 
 .player__ad {
@@ -70,6 +89,14 @@ body,
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  z-index: 8;
+}
+
+.player__blank {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  z-index: 20;
 }
 
 .player__hud {
@@ -84,6 +111,7 @@ body,
   color: rgba(229, 231, 235, 0.55);
   background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
   pointer-events: none;
+  z-index: 9;
 }
 
 .player__channel {

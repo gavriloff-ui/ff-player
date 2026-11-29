@@ -48,6 +48,13 @@ export interface Schedule {
   createdAt: string
 }
 
+export interface ScheduleDraft {
+  name: string
+  kind: ScheduleKind
+  config: ScheduleConfig
+  enabled: boolean
+}
+
 export interface Campaign {
   id: string
   name: string
@@ -66,6 +73,27 @@ export interface Campaign {
   createdAt: string
 }
 
+export interface CampaignWithRelations extends Campaign {
+  asset: AdAsset
+  schedule: Schedule | null
+}
+
+export interface CampaignDraft {
+  name: string
+  assetId: string
+  scheduleId: string | null
+  enabled: boolean
+  priority: number
+  weight: number
+  startsAt: string | null
+  endsAt: string | null
+  daysMask: number
+  timeFrom: string | null
+  timeTo: string | null
+  maxPerDay: number | null
+  minGapMin: number | null
+}
+
 export interface PlayerState {
   channelId: string | null
   channelName: string | null
@@ -74,8 +102,27 @@ export interface PlayerState {
   muted: boolean
   volume: number
   adPlaying: boolean
+  screenBlank: boolean
   startedAt: string | null
   updatedAt: string
+}
+
+export interface AdPlayback {
+  campaignId: string | null
+  assetId: string
+  name: string
+  url: string
+  durationMs: number
+}
+
+export type AdPlayerEventType = 'ended' | 'error' | 'stopped'
+
+export interface AdPlayerEvent {
+  type: AdPlayerEventType
+  campaignId: string | null
+  assetId: string
+  watchedMs: number
+  message?: string
 }
 
 export type PlayerCommand =
@@ -84,6 +131,10 @@ export type PlayerCommand =
   | { type: 'stop' }
   | { type: 'volume'; volume: number }
   | { type: 'channel'; channelId: string; channelName: string; channelUrl: string }
+  | { type: 'ad-prepare'; ad: AdPlayback }
+  | { type: 'ad-play'; ad: AdPlayback }
+  | { type: 'ad-stop' }
+  | { type: 'screen'; blank: boolean }
 
 export interface AppSettings {
   panelPort: number
@@ -120,9 +171,18 @@ export interface StatsSummary {
   errors: number
 }
 
+export interface AdStatsRow {
+  assetId: string
+  name: string
+  plays: number
+  completed: number
+  watchSeconds: number
+}
+
 export interface PlayerApi {
   getState: () => Promise<PlayerState>
   reportState: (patch: Partial<PlayerState>) => Promise<boolean>
+  reportAdEvent: (event: AdPlayerEvent) => Promise<boolean>
   onState: (callback: (state: PlayerState) => void) => () => void
   onCommand: (callback: (command: PlayerCommand) => void) => () => void
 }

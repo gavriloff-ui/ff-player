@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { statsRangeSchema } from '../../../shared/schemas'
-import type { StatsSummary } from '../../../shared/types'
+import type { AdStatsRow, StatsSummary } from '../../../shared/types'
 import { getDb } from '../../services/db'
 import { requireAuth } from '../guards'
 
@@ -49,6 +49,38 @@ export const statsRoutes: FastifyPluginAsync = async (fastify) => {
       watchSeconds: sessions.seconds,
       errors: errors.count
     }
+  })
+
+  fastify.get('/api/stats/ads', async (request): Promise<AdStatsRow[]> => {
+    const range = resolveRange(request.query)
+    const rows = getDb()
+      .prepare(
+        `SELECT p.asset_id AS assetId,
+                COALESCE(a.name, p.asset_id) AS name,
+                COUNT(*) AS plays,
+                COALESCE(SUM(p.completed), 0) AS completed,
+                COALESCE(SUM(p.watched_ms), 0) AS watchedMs
+         FROM ad_plays p
+         LEFT JOIN ad_assets a ON a.id = p.asset_id
+         WHERE p.started_at >= ? AND p.started_at <= ?
+         GROUP BY p.asset_id
+         ORDER BY plays DESC, name ASC`
+      )
+      .all(range.from, range.to) as Array<{
+      assetId: string
+      name: string
+      plays: number
+      completed: number
+      watchedMs: number
+    }>
+
+    return rows.map((row) => ({
+      assetId: row.assetId,
+      name: row.name,
+      plays: row.plays,
+      completed: row.completed,
+      watchSeconds: Math.round(row.watchedMs / 1000)
+    }))
   })
 
   fastify.get('/api/stats/export.csv', async (request, reply) => {

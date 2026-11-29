@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import type { PlayerCommand, PlayerState } from '@shared/types'
+import type { AdPlayback, PlayerCommand, PlayerState } from '@shared/types'
 
 const initialState: PlayerState = {
   channelId: null,
@@ -10,6 +10,7 @@ const initialState: PlayerState = {
   muted: false,
   volume: 0.8,
   adPlaying: false,
+  screenBlank: false,
   startedAt: null,
   updatedAt: new Date().toISOString()
 }
@@ -19,7 +20,14 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [clock, setClock] = useState(() => new Date())
+  const [ad, setAd] = useState<AdPlayback | null>(null)
+
   const videoRef = useRef<HTMLVideoElement>(null)
+  const adVideoRef = useRef<HTMLVideoElement>(null)
+  const adRef = useRef<AdPlayback | null>(null)
+  const adStartedRef = useRef(0)
+  const stateRef = useRef(state)
+  stateRef.current = state
 
   useEffect(() => {
     void window.api.getState().then(setState)
@@ -35,6 +43,67 @@ export default function App() {
     void window.api.reportState(patch)
   }, [])
 
+  const finishAd = useCallback(
+    (type: 'ended' | 'error' | 'stopped', message?: string) => {
+      const current = adRef.current
+      if (!current) {
+        return
+      }
+
+      const watchedMs = Math.max(0, Date.now() - adStartedRef.current)
+      adRef.current = null
+      setAd(null)
+
+      const adVideo = adVideoRef.current
+      if (adVideo) {
+        adVideo.pause()
+        adVideo.removeAttribute('src')
+        adVideo.load()
+      }
+
+      if (videoRef.current) {
+        videoRef.current.muted = stateRef.current.muted
+      }
+
+      apply({ adPlaying: false })
+      void window.api.reportAdEvent({
+        type,
+        campaignId: current.campaignId,
+        assetId: current.assetId,
+        watchedMs,
+        message
+      })
+    },
+    [apply]
+  )
+
+  const playAd = useCallback(
+    (playback: AdPlayback) => {
+      const video = adVideoRef.current
+      if (!video) {
+        return
+      }
+
+      adRef.current = playback
+      adStartedRef.current = Date.now()
+      setAd(playback)
+
+      if (video.getAttribute('src') !== playback.url) {
+        video.src = playback.url
+      }
+      video.volume = videoRef.current?.volume ?? 0.8
+      video.muted = stateRef.current.screenBlank
+
+      if (videoRef.current) {
+        videoRef.current.muted = true
+      }
+
+      apply({ adPlaying: true })
+      void video.play().catch(() => finishAd('error', 'autoplay_blocked'))
+    },
+    [apply, finishAd]
+  )
+
   useEffect(() => {
     return window.api.onCommand((command: PlayerCommand) => {
       const video = videoRef.current
@@ -49,6 +118,9 @@ export default function App() {
           apply({ playing: false })
           break
         case 'stop':
+          if (adRef.current) {
+            finishAd('stopped')
+          }
           video?.pause()
           if (video) {
             video.removeAttribute('src')
@@ -69,6 +141,9 @@ export default function App() {
           apply({ volume: command.volume })
           break
         case 'channel':
+          if (adRef.current) {
+            finishAd('stopped')
+          }
           apply({
             channelId: command.channelId,
             channelName: command.channelName,
@@ -77,9 +152,26 @@ export default function App() {
             startedAt: new Date().toISOString()
           })
           break
+        case 'ad-prepare': {
+          const adVideo = adVideoRef.current
+          if (adVideo && adVideo.getAttribute('src') !== command.ad.url) {
+            adVideo.src = command.ad.url
+            adVideo.load()
+          }
+          break
+        }
+        case 'ad-play':
+          playAd(command.ad)
+          break
+        case 'ad-stop':
+          finishAd('stopped')
+          break
+        case 'screen':
+          apply({ screenBlank: command.blank })
+          break
       }
     })
-  }, [apply])
+  }, [apply, finishAd, playAd])
 
   useEffect(() => {
     const video = videoRef.current
@@ -132,9 +224,31 @@ export default function App() {
     }
   }, [state.volume])
 
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = state.screenBlank || adRef.current !== null ? true : state.muted
+    }
+    if (adVideoRef.current) {
+      adVideoRef.current.muted = state.screenBlank
+    }
+  }, [state.screenBlank, state.muted])
+
   return (
     <div className="player">
       <video ref={videoRef} className="player__video" muted={state.muted} playsInline />
+
+      <video
+        ref={adVideoRef}
+        className={`player__ad-video${ad ? ' player__ad-video--visible' : ''}`}
+        preload="auto"
+        playsInline
+        onEnded={() => finishAd('ended')}
+        onError={() => {
+          if (adRef.current) {
+            finishAd('error', 'media_error')
+          }
+        }}
+      />
 
       {!state.channelUrl && (
         <div className="player__empty">
@@ -149,6 +263,8 @@ export default function App() {
       {error && <div className="player__error">{error}</div>}
 
       {state.adPlaying && <div className="player__ad">Реклама</div>}
+
+      {state.screenBlank && <div className="player__blank" />}
 
       <div className="player__hud">
         <span className="player__channel">{state.channelName ?? 'FF Player'}</span>
