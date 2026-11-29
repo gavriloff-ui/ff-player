@@ -8,6 +8,12 @@ export interface Channel {
   createdAt: string
 }
 
+export interface ChannelImportResult {
+  imported: number
+  skipped: number
+  invalid: number
+}
+
 export type AdAssetKind = 'video' | 'image'
 
 export interface AdAsset {
@@ -135,6 +141,7 @@ export type PlayerCommand =
   | { type: 'ad-play'; ad: AdPlayback }
   | { type: 'ad-stop' }
   | { type: 'screen'; blank: boolean }
+  | { type: 'radio'; url: string | null; enabled: boolean }
 
 export interface AppSettings {
   panelPort: number
@@ -145,6 +152,8 @@ export interface AppSettings {
   screenBlank: boolean
   monitorPower: boolean
   autoUpdate: boolean
+  radioUrl: string | null
+  radioEnabled: boolean
 }
 
 export interface HealthInfo {
@@ -220,6 +229,7 @@ export interface PlayerApi {
   getState: () => Promise<PlayerState>
   reportState: (patch: Partial<PlayerState>) => Promise<boolean>
   reportAdEvent: (event: AdPlayerEvent) => Promise<boolean>
+  getSettings: () => Promise<AppSettings>
   onState: (callback: (state: PlayerState) => void) => () => void
   onCommand: (callback: (command: PlayerCommand) => void) => () => void
 }

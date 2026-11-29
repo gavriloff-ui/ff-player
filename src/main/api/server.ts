@@ -35,7 +35,7 @@ interface WsClient {
 
 export async function startApiServer(): Promise<FastifyInstance> {
   const settings = getSettings()
-  const server = Fastify({ logger: false, bodyLimit: 1024 * 1024 })
+  const server = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 })
 
   await server.register(fastifyMultipart, {
     limits: { fileSize: 2 * 1024 * 1024 * 1024 }
@@ -65,10 +65,12 @@ export async function startApiServer(): Promise<FastifyInstance> {
     const token = url.searchParams.get('token')
     const payload = token ? verifyToken(token) : null
 
-    if (!payload) {
+    if (!token || !payload) {
       client.close(1008, 'unauthorized')
       return
     }
+
+    const sessionToken = token
 
     const send = (state: PlayerState): void => {
       if (client.readyState === 1) {
@@ -78,7 +80,13 @@ export async function startApiServer(): Promise<FastifyInstance> {
 
     send(getPlayerState())
     const unsubscribe = subscribePlayerState(send)
-    const heartbeat = setInterval(() => send(getPlayerState()), 5000)
+    const heartbeat = setInterval(() => {
+      if (!verifyToken(sessionToken)) {
+        client.close(1008, 'session_expired')
+        return
+      }
+      send(getPlayerState())
+    }, 5000)
 
     client.on('close', () => {
       clearInterval(heartbeat)

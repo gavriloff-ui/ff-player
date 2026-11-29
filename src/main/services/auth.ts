@@ -7,6 +7,7 @@ export interface UserRow {
   id: string
   login: string
   password_hash: string
+  session_version: number
   created_at: string
   updated_at: string
 }
@@ -14,6 +15,7 @@ export interface UserRow {
 export interface TokenPayload {
   sub: string
   login: string
+  sessionVersion: number
 }
 
 function hashPassword(password: string): string {
@@ -44,6 +46,7 @@ export function createUser(login: string, password: string): UserRow {
     id: randomBytes(16).toString('hex'),
     login,
     password_hash: hashPassword(password),
+    session_version: 1,
     created_at: now,
     updated_at: now
   }
@@ -75,7 +78,9 @@ export function verifyUser(login: string, password: string): UserRow | null {
 
 export function updatePassword(userId: string, password: string): void {
   getDb()
-    .prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+    .prepare(
+      'UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?'
+    )
     .run(hashPassword(password), new Date().toISOString(), userId)
 }
 
@@ -89,16 +94,31 @@ function getJwtSecret(): string {
 }
 
 export function issueToken(user: UserRow): string {
-  return jwt.sign({ sub: user.id, login: user.login }, getJwtSecret(), { expiresIn: '12h' })
+  return jwt.sign(
+    { sub: user.id, login: user.login, sessionVersion: user.session_version },
+    getJwtSecret(),
+    { expiresIn: '12h' }
+  )
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
     const payload = jwt.verify(token, getJwtSecret())
-    if (typeof payload === 'string' || !payload.sub || typeof payload.login !== 'string') {
+    if (
+      typeof payload === 'string' ||
+      !payload.sub ||
+      typeof payload.login !== 'string' ||
+      !Number.isInteger(payload.sessionVersion)
+    ) {
       return null
     }
-    return { sub: String(payload.sub), login: payload.login }
+
+    const user = findUserById(String(payload.sub))
+    if (!user || user.login !== payload.login || user.session_version !== payload.sessionVersion) {
+      return null
+    }
+
+    return { sub: user.id, login: user.login, sessionVersion: user.session_version }
   } catch {
     return null
   }

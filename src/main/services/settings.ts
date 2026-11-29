@@ -9,7 +9,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoStart: true,
   screenBlank: false,
   monitorPower: false,
-  autoUpdate: true
+  autoUpdate: true,
+  radioUrl: null,
+  radioEnabled: false
 }
 
 export function getSettings(): AppSettings {

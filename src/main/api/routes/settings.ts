@@ -5,6 +5,7 @@ import { getSettings, updateSettings } from '../../services/settings'
 import { setMonitorPower } from '../../services/monitor'
 import { screenScheduler } from '../../services/screen'
 import { checkForUpdates } from '../../services/updater'
+import { sendPlayerCommand } from '../../services/playerBridge'
 import { requireAuth } from '../guards'
 
 export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -29,6 +30,9 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     }
     if ('autoStart' in parsed.data && app.isPackaged && process.platform === 'win32') {
       app.setLoginItemSettings({ openAtLogin: parsed.data.autoStart })
+    }
+    if ('radioUrl' in parsed.data || 'radioEnabled' in parsed.data) {
+      sendPlayerCommand({ type: 'radio', url: updated.radioUrl, enabled: updated.radioEnabled })
     }
     return updated
   })

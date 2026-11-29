@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import type { Channel } from '@shared/types'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import type { Channel, ChannelImportResult } from '@shared/types'
 import { api, ApiError } from '@renderer/lib/api'
 import { buttonClass, cardClass, errorText, ghostButtonClass, inputClass } from './ui'
 
@@ -8,7 +8,9 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const importInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -34,11 +36,41 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
     }
 
     setBusy(true)
+    setNotice(null)
     try {
       await api.createChannel({ name: name.trim(), url: url.trim() })
       setName('')
       setUrl('')
       await refresh()
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Файл списка не должен быть больше 5 МБ')
+      return
+    }
+
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const result: ChannelImportResult = await api.importChannels(await file.text())
+      await refresh()
+      const details = [
+        `добавлено: ${result.imported}`,
+        result.skipped > 0 ? `уже были: ${result.skipped}` : '',
+        result.invalid > 0 ? `пропущено: ${result.invalid}` : ''
+      ].filter(Boolean)
+      setNotice(`Импорт завершён — ${details.join(', ')}`)
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -85,17 +117,42 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
           {error}
         </div>
       )}
+      {notice && (
+        <div className="rounded-xl border border-emerald-900 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-300">
+          {notice}
+        </div>
+      )}
 
       <section className={cardClass}>
         <div className="flex items-center justify-between">
-          <h2 className="text-sm uppercase tracking-wide text-slate-400">Каналы</h2>
-          <span className="text-xs text-slate-500">{channels.length} шт.</span>
+          <div>
+            <h2 className="text-sm uppercase tracking-wide text-slate-400">Каналы</h2>
+            <p className="mt-1 text-xs text-slate-500">Поддерживаются списки M3U и M3U8</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500">{channels.length} шт.</span>
+            <input
+              ref={importInput}
+              type="file"
+              accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain"
+              className="hidden"
+              onChange={(event) => void importFile(event)}
+            />
+            <button
+              type="button"
+              className={ghostButtonClass}
+              disabled={busy}
+              onClick={() => importInput.current?.click()}
+            >
+              Импорт файла
+            </button>
+          </div>
         </div>
 
         <ul className="divide-y divide-slate-800">
           {channels.length === 0 && (
             <li className="py-6 text-center text-sm text-slate-500">
-              Пока нет каналов. Добавьте первую HLS-ссылку ниже.
+              Пока нет каналов. Добавьте HLS-ссылку ниже или импортируйте M3U-файл.
             </li>
           )}
           {channels.map((channel) => (

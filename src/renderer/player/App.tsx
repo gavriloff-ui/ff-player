@@ -24,15 +24,52 @@ export default function App() {
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const adVideoRef = useRef<HTMLVideoElement>(null)
+  const radioRef = useRef<HTMLAudioElement>(null)
+  const radioHlsRef = useRef<Hls | null>(null)
   const adRef = useRef<AdPlayback | null>(null)
   const adStartedRef = useRef(0)
   const stateRef = useRef(state)
   stateRef.current = state
   const progressRef = useRef({ time: 0, at: Date.now() })
 
+  const syncAudio = useCallback(() => {
+    const radio = radioRef.current
+    const video = videoRef.current
+    const radioActive = Boolean(radio?.src) && !stateRef.current.screenBlank && !adRef.current
+    if (video) video.muted = radioActive || stateRef.current.muted
+    if (radio) {
+      radio.volume = stateRef.current.volume
+      if (radioActive) void radio.play().catch(() => undefined)
+      else radio.pause()
+    }
+  }, [])
+
+  const setRadio = useCallback((url: string | null, enabled: boolean) => {
+    const radio = radioRef.current
+    if (!radio) return
+    radioHlsRef.current?.destroy()
+    radioHlsRef.current = null
+    radio.pause()
+    radio.removeAttribute('src')
+    if (enabled && url) {
+      if (Hls.isSupported() && /\.m3u8(?:$|[?#])/i.test(url)) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: true })
+        radioHlsRef.current = hls
+        hls.loadSource(url)
+        hls.attachMedia(radio)
+      } else {
+        radio.src = url
+        radio.load()
+      }
+    }
+    syncAudio()
+  }, [syncAudio])
+
   useEffect(() => {
     void window.api.getState().then(setState)
-  }, [])
+    void window.api.getSettings().then((settings) => setRadio(settings.radioUrl, settings.radioEnabled))
+    return () => radioHlsRef.current?.destroy()
+  }, [setRadio])
 
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 1000)
@@ -89,9 +126,7 @@ export default function App() {
         adVideo.load()
       }
 
-      if (videoRef.current) {
-        videoRef.current.muted = stateRef.current.muted
-      }
+      syncAudio()
 
       apply({ adPlaying: false })
       void window.api.reportAdEvent({
@@ -125,6 +160,7 @@ export default function App() {
       if (videoRef.current) {
         videoRef.current.muted = true
       }
+      radioRef.current?.pause()
 
       apply({ adPlaying: true })
       void video.play().catch(() => finishAd('error', 'autoplay_blocked'))
@@ -167,6 +203,7 @@ export default function App() {
             video.volume = command.volume
           }
           apply({ volume: command.volume })
+          if (radioRef.current) radioRef.current.volume = command.volume
           break
         case 'channel':
           if (adRef.current) {
@@ -196,10 +233,14 @@ export default function App() {
           break
         case 'screen':
           apply({ screenBlank: command.blank })
+          setTimeout(syncAudio, 0)
+          break
+        case 'radio':
+          setRadio(command.url, command.enabled)
           break
       }
     })
-  }, [apply, finishAd, playAd])
+  }, [apply, finishAd, playAd, setRadio, syncAudio])
 
   useEffect(() => {
     const video = videoRef.current
@@ -259,11 +300,13 @@ export default function App() {
     if (adVideoRef.current) {
       adVideoRef.current.muted = state.screenBlank
     }
-  }, [state.screenBlank, state.muted])
+    syncAudio()
+  }, [state.screenBlank, state.muted, syncAudio])
 
   return (
     <div className="player">
       <video ref={videoRef} className="player__video" muted={state.muted} playsInline />
+      <audio ref={radioRef} preload="none" />
 
       <video
         ref={adVideoRef}

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   login TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  session_version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -141,6 +142,9 @@ function migrate(database: Database.Database): void {
 
   if (version < 1) {
     database.exec(SCHEMA_V1)
-    database.pragma('user_version = 1')
+    database.pragma('user_version = 2')
+  } else if (version < 2) {
+    database.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1')
+    database.pragma('user_version = 2')
   }
 }

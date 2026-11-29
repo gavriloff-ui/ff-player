@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { AppSettings, UpdateStatus } from '@shared/types'
-import { api, ApiError } from '@renderer/lib/api'
+import { api, ApiError, setToken } from '@renderer/lib/api'
 import { buttonClass, cardClass, errorText, formatDate, ghostButtonClass, inputClass } from './ui'
 
 const UPDATE_LABELS: Record<UpdateStatus['state'], string> = {
@@ -30,6 +30,7 @@ function updateTone(state: UpdateStatus['state']): string {
 export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [port, setPort] = useState('7575')
+  const [radioUrl, setRadioUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -46,6 +47,7 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
       const data = await api.settings()
       setSettings(data)
       setPort(String(data.panelPort))
+      setRadioUrl(data.radioUrl ?? '')
       setError(null)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -110,6 +112,20 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
     await patch({ panelPort: value })
   }
 
+  async function saveRadio(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    const value = radioUrl.trim()
+    if (value) {
+      try {
+        new URL(value)
+      } catch {
+        setError('Укажите корректный URL радиопотока')
+        return
+      }
+    }
+    await patch({ radioUrl: value || null, radioEnabled: Boolean(value) })
+  }
+
   async function changePassword(event: FormEvent): Promise<void> {
     event.preventDefault()
     setError(null)
@@ -126,11 +142,12 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
 
     setBusy(true)
     try {
-      await api.changePassword(currentPassword, newPassword)
+      const result = await api.changePassword(currentPassword, newPassword)
+      setToken(result.token)
       setCurrentPassword('')
       setNewPassword('')
       setConfirm('')
-      setNotice('Пароль изменён')
+      setNotice('Пароль изменён. Все другие сессии завершены')
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -204,6 +221,45 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
             onChange={(event) => void patch({ adsEnabled: event.target.checked })}
           />
         </label>
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-sm uppercase tracking-wide text-slate-400">Онлайн-радио</h2>
+        <p className="text-xs text-slate-500">
+          Заменяет звук IPTV, сохраняя картинку канала. Во время рекламы радио приглушается.
+        </p>
+        <form onSubmit={saveRadio} className="flex flex-wrap gap-3">
+          <input
+            className={`${inputClass} min-w-0 flex-1`}
+            type="url"
+            placeholder="https://radio.example/stream.mp3 или .m3u8"
+            value={radioUrl}
+            onChange={(event) => setRadioUrl(event.target.value)}
+            disabled={busy}
+          />
+          <button type="submit" className={buttonClass} disabled={busy}>
+            Сохранить и включить
+          </button>
+          <button
+            type="button"
+            className={ghostButtonClass}
+            disabled={busy || !settings.radioUrl}
+            onClick={() => void patch({ radioEnabled: !settings.radioEnabled })}
+          >
+            {settings.radioEnabled ? 'Выключить радио' : 'Включить радио'}
+          </button>
+          <button
+            type="button"
+            className={ghostButtonClass}
+            disabled={busy || !settings.radioUrl}
+            onClick={() => {
+              setRadioUrl('')
+              void patch({ radioUrl: null, radioEnabled: false })
+            }}
+          >
+            Удалить URL
+          </button>
+        </form>
       </section>
 
       <section className={cardClass}>

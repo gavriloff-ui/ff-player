@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Channel } from '../../shared/types'
+import type { Channel, ChannelImportResult } from '../../shared/types'
 import { getDb } from './db'
 
 interface ChannelRow {
@@ -70,6 +70,85 @@ export function createChannel(input: {
   )
 
   return channel
+}
+
+interface ImportedChannel {
+  name: string
+  url: string
+  logo: string | null
+}
+
+function parseExtInf(line: string): Pick<ImportedChannel, 'name' | 'logo'> {
+  const comma = line.lastIndexOf(',')
+  const name = (comma >= 0 ? line.slice(comma + 1) : '').trim()
+  const logo = /tvg-logo=(?:"([^"]*)"|'([^']*)'|([^\s,]+))/i.exec(line)
+  return { name, logo: logo?.[1] ?? logo?.[2] ?? logo?.[3] ?? null }
+}
+
+export function parseM3uChannels(content: string): { channels: ImportedChannel[]; invalid: number } {
+  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/)
+  const channels: ImportedChannel[] = []
+  let pending: Pick<ImportedChannel, 'name' | 'logo'> | null = null
+  let invalid = 0
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line) continue
+    if (line.startsWith('#EXTINF:')) {
+      pending = parseExtInf(line)
+      continue
+    }
+    if (line.startsWith('#')) continue
+
+    if (!pending) {
+      invalid += 1
+      continue
+    }
+
+    try {
+      const url = new URL(line)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('unsupported protocol')
+      channels.push({ name: pending.name || url.hostname, url: url.toString(), logo: pending.logo })
+    } catch {
+      invalid += 1
+    }
+    pending = null
+  }
+
+  if (pending) invalid += 1
+  return { channels, invalid }
+}
+
+export function importM3uChannels(content: string): ChannelImportResult {
+  const parsed = parseM3uChannels(content)
+  const db = getDb()
+  const existingUrls = new Set(
+    (db.prepare('SELECT url FROM channels').all() as Array<{ url: string }>).map((row) => row.url)
+  )
+  const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS value FROM channels').get() as {
+    value: number
+  }
+  const now = new Date().toISOString()
+  const insert = db.prepare(
+    'INSERT INTO channels (id, name, url, logo, sort_order, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  )
+  let imported = 0
+  let skipped = 0
+
+  const save = db.transaction(() => {
+    for (const channel of parsed.channels) {
+      if (existingUrls.has(channel.url)) {
+        skipped += 1
+        continue
+      }
+      insert.run(randomUUID(), channel.name, channel.url, channel.logo, maxOrder.value + imported + 1, 1, now)
+      existingUrls.add(channel.url)
+      imported += 1
+    }
+  })
+  save()
+
+  return { imported, skipped, invalid: parsed.invalid }
 }
 
 export function updateChannel(

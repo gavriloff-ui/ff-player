@@ -4,6 +4,7 @@ import type { AuthStatus, LoginResult } from '../../../shared/types'
 import {
   countUsers,
   createUser,
+  findUserById,
   issueToken,
   updatePassword,
   verifyUser
@@ -103,7 +104,11 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       updatePassword(user.id, parsed.data.newPassword)
-      return { ok: true }
+      const updatedUser = findUserById(user.id)
+      if (!updatedUser) {
+        return reply.code(404).send({ error: 'user_not_found' })
+      }
+      return { token: issueToken(updatedUser), login: updatedUser.login }
     }
   )
 }

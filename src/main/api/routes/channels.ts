@@ -1,9 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify'
-import { channelInputSchema, channelUpdateSchema } from '../../../shared/schemas'
+import { channelImportSchema, channelInputSchema, channelUpdateSchema } from '../../../shared/schemas'
 import {
   createChannel,
   deleteChannel,
   getChannel,
+  importM3uChannels,
   listChannels,
   updateChannel
 } from '../../services/channels'
@@ -20,6 +21,14 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
     }
     return reply.code(201).send(createChannel(parsed.data))
+  })
+
+  fastify.post('/api/channels/import', async (request, reply) => {
+    const parsed = channelImportSchema.safeParse(request.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
+    }
+    return importM3uChannels(parsed.data.content)
   })
 
   fastify.put('/api/channels/:id', async (request, reply) => {

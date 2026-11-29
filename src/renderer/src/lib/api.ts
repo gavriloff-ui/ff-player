@@ -7,6 +7,7 @@ import type {
   CampaignDraft,
   CampaignWithRelations,
   Channel,
+  ChannelImportResult,
   HealthInfo,
   LoginResult,
   PlayerCommand,
@@ -104,7 +105,7 @@ export const api = {
     }),
 
   changePassword: (currentPassword: string, newPassword: string) =>
-    request<{ ok: true }>('/api/auth/change-password', {
+    request<LoginResult>('/api/auth/change-password', {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword })
     }),
@@ -117,6 +118,12 @@ export const api = {
     request<Channel>('/api/channels', {
       method: 'POST',
       body: JSON.stringify(input)
+    }),
+
+  importChannels: (content: string) =>
+    request<ChannelImportResult>('/api/channels/import', {
+      method: 'POST',
+      body: JSON.stringify({ content })
     }),
 
   deleteChannel: (id: string) =>

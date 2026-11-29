@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AdPlayerEvent, PlayerApi, PlayerCommand, PlayerState } from '../shared/types'
+import type { AdPlayerEvent, AppSettings, PlayerApi, PlayerCommand, PlayerState } from '../shared/types'
 
 const api: PlayerApi = {
   getState: () => ipcRenderer.invoke('player:get-state') as Promise<PlayerState>,
@@ -8,6 +8,8 @@ const api: PlayerApi = {
 
   reportAdEvent: (event: AdPlayerEvent) =>
     ipcRenderer.invoke('ad:event', event) as Promise<boolean>,
+
+  getSettings: () => ipcRenderer.invoke('app:settings') as Promise<AppSettings>,
 
   onState: (callback) => {
     const listener = (_event: IpcRendererEvent, state: PlayerState): void => callback(state)

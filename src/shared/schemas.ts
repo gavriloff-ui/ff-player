@@ -21,6 +21,10 @@ export const channelInputSchema = z.object({
 
 export const channelUpdateSchema = channelInputSchema.partial()
 
+export const channelImportSchema = z.object({
+  content: z.string().min(1).max(5 * 1024 * 1024)
+})
+
 export const playerCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('play') }),
   z.object({ type: z.literal('pause') }),
@@ -65,7 +69,9 @@ export const settingsPatchSchema = z
     autoStart: z.boolean().optional(),
     screenBlank: z.boolean().optional(),
     monitorPower: z.boolean().optional(),
-    autoUpdate: z.boolean().optional()
+    autoUpdate: z.boolean().optional(),
+    radioUrl: z.string().url().max(2048).nullable().optional(),
+    radioEnabled: z.boolean().optional()
   })
   .strict()
 

@@ -71,6 +71,192 @@ afterAll(async () => {
 })
 
 describe('advertising API', () => {
+  it('reports initialization and rejects a second setup', async () => {
+    const status = await server.inject({ method: 'GET', url: '/api/auth/status' })
+    expect(status.statusCode).toBe(200)
+    expect(await json<{ initialized: boolean }>(status)).toEqual({ initialized: true })
+
+    const secondSetup = await server.inject({
+      method: 'POST',
+      url: '/api/auth/setup',
+      payload: { login: 'another-admin', password: 'password123' }
+    })
+    expect(secondSetup.statusCode).toBe(409)
+  })
+
+  it('authenticates valid credentials and rejects invalid ones', async () => {
+    const invalid = await server.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { login: 'admin', password: 'wrong-password' }
+    })
+    expect(invalid.statusCode).toBe(401)
+
+    const login = await server.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { login: 'admin', password: 'password123' }
+    })
+    expect(login.statusCode).toBe(200)
+    const result = await json<{ token: string; login: string }>(login)
+    expect(result.login).toBe('admin')
+    expect(result.token).toEqual(expect.any(String))
+
+    const me = await server.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { authorization: `Bearer ${result.token}` }
+    })
+    expect(await json<{ login: string }>(me)).toEqual({ login: 'admin' })
+  })
+
+  it('invalidates previous tokens after a password change', async () => {
+    const oldToken = token
+    const changed = await server.inject({
+      method: 'POST',
+      url: '/api/auth/change-password',
+      headers: { authorization: `Bearer ${oldToken}` },
+      payload: { currentPassword: 'password123', newPassword: 'new-password123' }
+    })
+    expect(changed.statusCode).toBe(200)
+
+    const result = await json<{ token: string; login: string }>(changed)
+    expect(result.login).toBe('admin')
+    expect(result.token).not.toBe(oldToken)
+
+    const expired = await server.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { authorization: `Bearer ${oldToken}` }
+    })
+    expect(expired.statusCode).toBe(401)
+
+    const oldCredentials = await server.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { login: 'admin', password: 'password123' }
+    })
+    expect(oldCredentials.statusCode).toBe(401)
+
+    const newCredentials = await server.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { login: 'admin', password: 'new-password123' }
+    })
+    expect(newCredentials.statusCode).toBe(200)
+
+    const active = await server.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { authorization: `Bearer ${result.token}` }
+    })
+    expect(active.statusCode).toBe(200)
+
+    token = result.token
+  })
+
+  it('protects player controls and validates player commands', async () => {
+    const unauthorized = await server.inject({ method: 'GET', url: '/api/player/state' })
+    expect(unauthorized.statusCode).toBe(401)
+
+    const invalid = await server.inject({
+      method: 'POST',
+      url: '/api/player/command',
+      headers: auth(),
+      payload: { type: 'volume', volume: 2 }
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const missingChannel = await server.inject({
+      method: 'POST',
+      url: '/api/player/command',
+      headers: auth(),
+      payload: {
+        type: 'channel',
+        channelId: 'missing',
+        channelName: 'Missing',
+        channelUrl: 'https://example.test/live.m3u8'
+      }
+    })
+    expect(missingChannel.statusCode).toBe(404)
+  })
+
+  it('manages channels and accepts a command for an existing channel', async () => {
+    const invalid = await server.inject({
+      method: 'POST',
+      url: '/api/channels',
+      headers: auth(),
+      payload: { name: '', url: 'not-a-url' }
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const created = await server.inject({
+      method: 'POST',
+      url: '/api/channels',
+      headers: auth(),
+      payload: { name: 'Новости', url: 'https://example.test/news.m3u8' }
+    })
+    expect(created.statusCode).toBe(201)
+    const channel = await json<{ id: string; enabled: boolean }>(created)
+    expect(channel.enabled).toBe(true)
+
+    const command = await server.inject({
+      method: 'POST',
+      url: '/api/player/command',
+      headers: auth(),
+      payload: {
+        type: 'channel',
+        channelId: channel.id,
+        channelName: 'Новости',
+        channelUrl: 'https://example.test/news.m3u8'
+      }
+    })
+    expect(command.statusCode).toBe(200)
+
+    const updated = await server.inject({
+      method: 'PUT',
+      url: `/api/channels/${channel.id}`,
+      headers: auth(),
+      payload: { enabled: false }
+    })
+    expect(updated.statusCode).toBe(200)
+    expect((await json<{ enabled: boolean }>(updated)).enabled).toBe(false)
+
+    const deleted = await server.inject({
+      method: 'DELETE',
+      url: `/api/channels/${channel.id}`,
+      headers: auth()
+    })
+    expect(deleted.statusCode).toBe(200)
+  })
+
+  it('imports unique valid channels from an M3U playlist', async () => {
+    const playlist = `#EXTM3U
+#EXTINF:-1 tvg-logo="https://example.test/logo.png",Первый канал
+https://example.test/first.m3u8
+#EXTINF:-1,Второй канал
+https://example.test/second.m3u8
+#EXTINF:-1,Некорректный
+rtmp://example.test/unsupported
+`
+    const first = await server.inject({
+      method: 'POST',
+      url: '/api/channels/import',
+      headers: auth(),
+      payload: { content: playlist }
+    })
+    expect(first.statusCode).toBe(200)
+    expect(await json(first)).toEqual({ imported: 2, skipped: 0, invalid: 1 })
+
+    const second = await server.inject({
+      method: 'POST',
+      url: '/api/channels/import',
+      headers: auth(),
+      payload: { content: playlist }
+    })
+    expect(await json(second)).toEqual({ imported: 0, skipped: 2, invalid: 1 })
+  })
+
   it('requires authentication', async () => {
     const response = await server.inject({ method: 'GET', url: '/api/ads' })
     expect(response.statusCode).toBe(401)
