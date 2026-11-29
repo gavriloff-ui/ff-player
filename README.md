@@ -39,6 +39,7 @@
 
 Подробный план — в [docs/PLAN.md](docs/PLAN.md).
 Чек-лист первого развёртывания и длительного теста — в [docs/PILOT.md](docs/PILOT.md).
+Руководство оператора панели — в [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## Стек
 
