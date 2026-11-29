@@ -206,6 +206,15 @@ describe('advertising API', () => {
     expect(stats[0]?.assetId).toBe(asset?.id)
     expect(stats[0]?.plays).toBe(1)
     expect(stats[0]?.completed).toBe(1)
+
+    const csv = await server.inject({
+      method: 'GET',
+      url: '/api/stats/export.csv',
+      headers: auth()
+    })
+    expect(csv.statusCode).toBe(200)
+    expect(csv.headers['content-type']).toContain('text/csv')
+    expect(csv.payload).toContain('started_at')
   })
 
   it('serves the built admin panel when it exists', async () => {

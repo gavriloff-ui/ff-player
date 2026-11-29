@@ -9,6 +9,17 @@ import {
   ghostButtonClass
 } from './ui'
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function resolveRange(period: 'today' | '7' | '30'): { from: Date; to: Date } {
+  const to = new Date()
+  const from =
+    period === 'today'
+      ? new Date(to.getFullYear(), to.getMonth(), to.getDate())
+      : new Date(to.getTime() - (period === '30' ? 30 : 7) * DAY_MS)
+  return { from, to }
+}
+
 export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [health, setHealth] = useState<HealthInfo | null>(null)
   const [stats, setStats] = useState<StatsSummary | null>(null)
@@ -19,12 +30,7 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
   const [busy, setBusy] = useState(false)
 
   const refresh = useCallback(async () => {
-    const to = new Date()
-    const days = period === '30' ? 30 : 7
-    const from =
-      period === 'today'
-        ? new Date(to.getFullYear(), to.getMonth(), to.getDate())
-        : new Date(to.getTime() - days * 24 * 60 * 60 * 1000)
+    const { from, to } = resolveRange(period)
 
     try {
       const [healthData, statsData, adStatsData] = await Promise.all([
@@ -97,6 +103,18 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
         await api.wakeScreen()
       }
       await refresh()
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function exportCsv(): Promise<void> {
+    setBusy(true)
+    try {
+      const { from, to } = resolveRange(period)
+      await api.exportStats(from, to)
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -254,6 +272,14 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
                 {item.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => void exportCsv()}
+              disabled={busy}
+              className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300 hover:bg-slate-700 disabled:opacity-50"
+            >
+              CSV
+            </button>
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-3 text-sm">

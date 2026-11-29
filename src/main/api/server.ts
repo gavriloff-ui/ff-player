@@ -110,7 +110,7 @@ export async function startApiServer(): Promise<FastifyInstance> {
 
     server.setNotFoundHandler(async (request, reply) => {
       const url = request.raw.url ?? '/'
-      if (url.startsWith('/api/') || url.startsWith('/ws') || url.startsWith('/assets/')) {
+      if (url.startsWith('/api/') || url.startsWith('/ws') || url.startsWith('/assets/') || url.startsWith('/media/')) {
         return reply.code(404).send({ error: 'not_found' })
       }
 

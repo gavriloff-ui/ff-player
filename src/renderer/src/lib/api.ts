@@ -155,6 +155,29 @@ export const api = {
     return request<AdStatsRow[]>(`/api/stats/ads${query ? `?${query}` : ''}`)
   },
 
+  exportStats: async (from: Date, to: Date): Promise<void> => {
+    const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })
+    const headers = new Headers()
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+
+    const response = await fetch(`${API_BASE}/api/stats/export.csv?${params.toString()}`, {
+      headers
+    })
+    if (!response.ok) {
+      throw new ApiError(response.status, 'export_failed')
+    }
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'ad-plays.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  },
+
   uploadAd: (file: File, name: string, durationSec: number) => {
     const form = new FormData()
     form.append('file', file)
