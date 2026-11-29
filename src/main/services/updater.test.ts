@@ -40,7 +40,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('electron-updater', () => ({ autoUpdater: fake }))
+vi.mock('electron-updater', () => ({ autoUpdater: fake, default: { autoUpdater: fake } }))
 
 vi.mock('./ads/repository', () => ({ logSystemEvent: vi.fn() }))
 

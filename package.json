@@ -1,6 +1,6 @@
 {
   "name": "ff-player",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "IPTV signage player with scheduled ads and a LAN control panel",
   "main": "./out/main/index.js",
   "author": "Gavriloff <gavriloff@mail.ru>",

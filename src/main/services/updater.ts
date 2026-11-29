@@ -8,6 +8,7 @@ const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const STARTUP_DELAY_MS = 30_000
 
 type AutoUpdaterInstance = typeof import('electron-updater').autoUpdater
+type ElectronUpdaterModule = typeof import('electron-updater')
 
 let updater: AutoUpdaterInstance | null = null
 let initPromise: Promise<AutoUpdaterInstance> | null = null
@@ -45,6 +46,15 @@ function handleError(error: unknown): void {
   logSystemEvent('warn', 'update_error', 'update check failed', { error: message })
 }
 
+function resolveAutoUpdater(module: ElectronUpdaterModule): AutoUpdaterInstance {
+  const defaultExport = (module as unknown as { default?: Partial<ElectronUpdaterModule> }).default
+  const instance = module.autoUpdater ?? defaultExport?.autoUpdater
+  if (!instance) {
+    throw new Error('electron-updater autoUpdater is unavailable')
+  }
+  return instance
+}
+
 async function ensureUpdater(): Promise<AutoUpdaterInstance> {
   if (updater) {
     return updater
@@ -52,7 +62,8 @@ async function ensureUpdater(): Promise<AutoUpdaterInstance> {
 
   if (!initPromise) {
     initPromise = (async () => {
-      const { autoUpdater } = await import('electron-updater')
+      const module = await import('electron-updater')
+      const autoUpdater = resolveAutoUpdater(module)
 
       autoUpdater.autoDownload = true
       autoUpdater.autoInstallOnAppQuit = true
