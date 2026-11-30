@@ -115,6 +115,15 @@ body,
 }
 
 .player__channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.player__channel-logo {
+  height: 30px;
+  max-width: 110px;
+  object-fit: contain;
 }

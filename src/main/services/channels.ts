@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Channel, ChannelImportResult } from '../../shared/types'
+import type { Channel, ChannelCheckResult, ChannelImportResult } from '../../shared/types'
 import { getDb } from './db'
 
 interface ChannelRow {
@@ -172,4 +172,60 @@ export function updateChannel(
 export function deleteChannel(id: string): boolean {
   const result = getDb().prepare('DELETE FROM channels WHERE id = ?').run(id)
   return result.changes > 0
+}
+
+const CHECK_TIMEOUT_MS = 8000
+
+/**
+ * Probes the channel stream from the server side. HEAD is enough for most HLS
+ * origins; some reject it, so a ranged GET is used as a fallback.
+ */
+export async function checkChannel(id: string): Promise<ChannelCheckResult | null> {
+  const channel = getChannel(id)
+  if (!channel) {
+    return null
+  }
+
+  const started = Date.now()
+  const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS)
+
+  try {
+    let response = await fetch(channel.url, {
+      method: 'HEAD',
+      redirect: 'follow',
+      signal,
+      headers: { 'user-agent': 'ff-player-status-check' }
+    })
+
+    if (response.status >= 400) {
+      await response.body?.cancel().catch(() => undefined)
+      response = await fetch(channel.url, {
+        method: 'GET',
+        redirect: 'follow',
+        signal,
+        headers: {
+          'user-agent': 'ff-player-status-check',
+          range: 'bytes=0-2047'
+        }
+      })
+    }
+
+    await response.body?.cancel().catch(() => undefined)
+    return {
+      online: response.ok,
+      status: response.status,
+      latencyMs: Date.now() - started,
+      checkedAt: new Date().toISOString(),
+      error: null
+    }
+  } catch (error) {
+    const name = error instanceof Error ? error.name : ''
+    return {
+      online: false,
+      status: null,
+      latencyMs: Date.now() - started,
+      checkedAt: new Date().toISOString(),
+      error: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network'
+    }
+  }
 }

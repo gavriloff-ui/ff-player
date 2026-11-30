@@ -15,8 +15,21 @@ export const playerRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
     }
 
-    if (parsed.data.type === 'channel' && !getChannel(parsed.data.channelId)) {
-      return reply.code(404).send({ error: 'channel_not_found' })
+    if (parsed.data.type === 'channel') {
+      const channel = getChannel(parsed.data.channelId)
+      if (!channel) {
+        return reply.code(404).send({ error: 'channel_not_found' })
+      }
+
+      // Always forward the canonical name, URL and logo from the database so
+      // the player shows the same channel as the control panel.
+      sendPlayerCommand({
+        ...parsed.data,
+        channelName: channel.name,
+        channelUrl: channel.url,
+        channelLogo: channel.logo
+      })
+      return { ok: true }
     }
 
     sendPlayerCommand(parsed.data)

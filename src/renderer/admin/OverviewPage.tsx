@@ -164,8 +164,19 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-sm uppercase tracking-wide text-slate-400">Сейчас в эфире</h2>
-            <p className="mt-1 text-2xl font-semibold">
-              {player?.channelName ?? 'Канал не выбран'}
+            <p className="mt-1 flex items-center gap-3 text-2xl font-semibold">
+              {player?.channelLogo && (
+                <img
+                  key={player.channelLogo}
+                  src={player.channelLogo}
+                  alt=""
+                  className="h-10 w-10 shrink-0 rounded-lg bg-slate-800 object-contain p-1"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none'
+                  }}
+                />
+              )}
+              <span className="truncate">{player?.channelName ?? 'Канал не выбран'}</span>
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Версия {health?.version ?? '—'} · uptime {formatUptime(health?.uptimeSec ?? 0)}

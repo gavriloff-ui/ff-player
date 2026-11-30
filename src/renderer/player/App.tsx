@@ -6,6 +6,7 @@ const initialState: PlayerState = {
   channelId: null,
   channelName: null,
   channelUrl: null,
+  channelLogo: null,
   playing: false,
   muted: false,
   volume: 0.8,
@@ -195,6 +196,7 @@ export default function App() {
             channelId: null,
             channelName: null,
             channelUrl: null,
+            channelLogo: null,
             startedAt: null
           })
           break
@@ -213,6 +215,7 @@ export default function App() {
             channelId: command.channelId,
             channelName: command.channelName,
             channelUrl: command.channelUrl,
+            channelLogo: command.channelLogo ?? null,
             playing: true,
             startedAt: new Date().toISOString()
           })
@@ -338,7 +341,20 @@ export default function App() {
       {state.screenBlank && <div className="player__blank" />}
 
       <div className="player__hud">
-        <span className="player__channel">{state.channelName ?? 'FF Player'}</span>
+        <span className="player__channel">
+          {state.channelLogo && (
+            <img
+              key={state.channelLogo}
+              src={state.channelLogo}
+              alt=""
+              className="player__channel-logo"
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
+          )}
+          <span>{state.channelName ?? 'FF Player'}</span>
+        </span>
         <span className="player__clock">{clock.toLocaleTimeString('ru-RU')}</span>
       </div>
     </div>

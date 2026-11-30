@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { channelImportSchema, channelInputSchema, channelUpdateSchema } from '../../../shared/schemas'
 import {
+  checkChannel,
   createChannel,
   deleteChannel,
   getChannel,
@@ -43,6 +44,15 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(404).send({ error: 'channel_not_found' })
     }
     return channel
+  })
+
+  fastify.post('/api/channels/:id/check', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const result = await checkChannel(id)
+    if (!result) {
+      return reply.code(404).send({ error: 'channel_not_found' })
+    }
+    return result
   })
 
   fastify.delete('/api/channels/:id', async (request, reply) => {

@@ -11,6 +11,7 @@ const state: PlayerState = {
   channelId: null,
   channelName: null,
   channelUrl: null,
+  channelLogo: null,
   playing: false,
   muted: false,
   volume: 0.8,

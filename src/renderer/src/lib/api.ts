@@ -7,10 +7,12 @@ import type {
   CampaignDraft,
   CampaignWithRelations,
   Channel,
+  ChannelCheckResult,
   ChannelImportResult,
   HealthInfo,
   LoginResult,
   PlayerCommand,
+  PlayerState,
   RadioImportResult,
   RadioStation,
   Schedule,
@@ -177,10 +179,24 @@ export const api = {
 
   channels: () => request<Channel[]>('/api/channels'),
 
-  createChannel: (input: { name: string; url: string }) =>
+  createChannel: (input: { name: string; url: string; logo?: string | null }) =>
     request<Channel>('/api/channels', {
       method: 'POST',
       body: JSON.stringify(input)
+    }),
+
+  updateChannel: (
+    id: string,
+    patch: Partial<Pick<Channel, 'name' | 'url' | 'logo' | 'enabled'>>
+  ) =>
+    request<Channel>(`/api/channels/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch)
+    }),
+
+  checkChannel: (id: string) =>
+    request<ChannelCheckResult>(`/api/channels/${encodeURIComponent(id)}/check`, {
+      method: 'POST'
     }),
 
   importChannels: (content: string) =>
@@ -228,6 +244,8 @@ export const api = {
     request<AppSettings>(`/api/radio/stations/${encodeURIComponent(id)}/play`, { method: 'POST' }),
 
   stopRadio: () => request<AppSettings>('/api/radio/stop', { method: 'POST' }),
+
+  playerState: () => request<PlayerState>('/api/player/state'),
 
   playerCommand: (command: PlayerCommand) =>
     request<{ ok: true }>('/api/player/command', {

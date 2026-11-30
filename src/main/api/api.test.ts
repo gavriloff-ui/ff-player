@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import type { FastifyInstance } from 'fastify'
 
@@ -222,12 +223,59 @@ describe('advertising API', () => {
     expect(updated.statusCode).toBe(200)
     expect((await json<{ enabled: boolean }>(updated)).enabled).toBe(false)
 
+    const missingCheck = await server.inject({
+      method: 'POST',
+      url: '/api/channels/missing/check',
+      headers: auth()
+    })
+    expect(missingCheck.statusCode).toBe(404)
+
     const deleted = await server.inject({
       method: 'DELETE',
       url: `/api/channels/${channel.id}`,
       headers: auth()
     })
     expect(deleted.statusCode).toBe(200)
+  })
+
+  it('checks channel availability from the server side', async () => {
+    const streamServer = createServer((_request, response) => {
+      response.statusCode = 200
+      response.end('ok')
+    })
+    await new Promise<void>((resolve) => streamServer.listen(0, '127.0.0.1', resolve))
+    const address = streamServer.address()
+    const port = typeof address === 'object' && address !== null ? address.port : 0
+
+    try {
+      const created = await server.inject({
+        method: 'POST',
+        url: '/api/channels',
+        headers: auth(),
+        payload: {
+          name: 'Локальный',
+          url: `http://127.0.0.1:${port}/live.m3u8`,
+          logo: 'https://example.test/logo.png'
+        }
+      })
+      expect(created.statusCode).toBe(201)
+      const channel = await json<{ id: string; logo: string | null }>(created)
+      expect(channel.logo).toBe('https://example.test/logo.png')
+
+      const checked = await server.inject({
+        method: 'POST',
+        url: `/api/channels/${channel.id}/check`,
+        headers: auth()
+      })
+      expect(checked.statusCode).toBe(200)
+      const result = await json<{ online: boolean; status: number }>(checked)
+      expect(result.online).toBe(true)
+      expect(result.status).toBe(200)
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        streamServer.close((error) => (error ? reject(error) : resolve()))
+      )
+    }
   })
 
   it('imports unique valid channels from an M3U playlist', async () => {

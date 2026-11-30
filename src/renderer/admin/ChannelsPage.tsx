@@ -1,13 +1,96 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import type { Channel, ChannelImportResult } from '@shared/types'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactElement
+} from 'react'
+import type {
+  Channel,
+  ChannelCheckResult,
+  ChannelImportResult,
+  PlayerState
+} from '@shared/types'
 import { api, ApiError } from '@renderer/lib/api'
 import { buttonClass, cardClass, errorText, ghostButtonClass, inputClass } from './ui'
 import { useConfirm } from './ConfirmDialog'
 
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).slice(0, 2)
+  const value = words.map((word) => word[0] ?? '').join('')
+  return value.toUpperCase() || '?'
+}
+
+function ChannelLogo({
+  name,
+  logo,
+  large = false
+}: {
+  name: string
+  logo: string | null
+  large?: boolean
+}): ReactElement {
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+  }, [logo])
+
+  const sizeClass = large ? 'h-14 w-14 text-base' : 'h-12 w-12 text-sm'
+
+  if (logo && !failed) {
+    return (
+      <img
+        src={logo}
+        alt={name}
+        loading="lazy"
+        className={`${sizeClass} shrink-0 rounded-lg bg-slate-800 object-contain p-1`}
+        onError={() => setFailed(true)}
+      />
+    )
+  }
+
+  return (
+    <div
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-lg bg-slate-800 font-semibold uppercase text-slate-400`}
+    >
+      {initials(name)}
+    </div>
+  )
+}
+
+function formatLatency(latencyMs: number | null): string {
+  if (latencyMs === null) return ''
+  return latencyMs < 1000 ? `${latencyMs} мс` : `${(latencyMs / 1000).toFixed(1)} с`
+}
+
+function checkTitle(check: ChannelCheckResult): string {
+  const time = new Date(check.checkedAt).toLocaleTimeString('ru-RU')
+  if (check.online) {
+    return `Доступен, HTTP ${check.status ?? 200}, ${formatLatency(check.latencyMs)}, проверен в ${time}`
+  }
+  const reason =
+    check.error === 'timeout'
+      ? 'таймаут'
+      : check.error === 'network'
+        ? 'сетевая ошибка'
+        : check.status
+          ? `HTTP ${check.status}`
+          : 'нет ответа'
+  return `Недоступен: ${reason}, проверен в ${time}`
+}
+
 export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [channels, setChannels] = useState<Channel[]>([])
+  const [player, setPlayer] = useState<PlayerState | null>(null)
+  const [checks, setChecks] = useState<Record<string, ChannelCheckResult>>({})
+  const [checking, setChecking] = useState<string[]>([])
+  const [checkingAll, setCheckingAll] = useState(false)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  const [logo, setLogo] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -16,7 +99,9 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
 
   const refresh = useCallback(async () => {
     try {
-      setChannels(await api.channels())
+      const [channelData, playerData] = await Promise.all([api.channels(), api.playerState()])
+      setChannels(channelData)
+      setPlayer(playerData)
       setError(null)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -27,9 +112,21 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
     }
   }, [onUnauthorized])
 
+  const refreshPlayer = useCallback(async () => {
+    try {
+      setPlayer(await api.playerState())
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+      }
+    }
+  }, [onUnauthorized])
+
   useEffect(() => {
     void refresh()
-  }, [refresh])
+    const timer = setInterval(() => void refreshPlayer(), 5000)
+    return () => clearInterval(timer)
+  }, [refresh, refreshPlayer])
 
   async function addChannel(event: FormEvent): Promise<void> {
     event.preventDefault()
@@ -40,9 +137,14 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
     setBusy(true)
     setNotice(null)
     try {
-      await api.createChannel({ name: name.trim(), url: url.trim() })
+      await api.createChannel({
+        name: name.trim(),
+        url: url.trim(),
+        logo: logo.trim() || null
+      })
       setName('')
       setUrl('')
+      setLogo('')
       await refresh()
     } catch (err) {
       setError(errorText(err))
@@ -102,6 +204,18 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
     }
   }
 
+  async function toggleEnabled(channel: Channel): Promise<void> {
+    setBusy(true)
+    try {
+      await api.updateChannel(channel.id, { enabled: !channel.enabled })
+      await refresh()
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function play(channel: Channel): Promise<void> {
     setBusy(true)
     try {
@@ -109,14 +223,49 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
         type: 'channel',
         channelId: channel.id,
         channelName: channel.name,
-        channelUrl: channel.url
+        channelUrl: channel.url,
+        channelLogo: channel.logo
       })
+      await refreshPlayer()
     } catch (err) {
       setError(errorText(err))
     } finally {
       setBusy(false)
     }
   }
+
+  async function checkChannel(channel: Channel): Promise<void> {
+    setChecking((current) => (current.includes(channel.id) ? current : [...current, channel.id]))
+    try {
+      const result = await api.checkChannel(channel.id)
+      setChecks((current) => ({ ...current, [channel.id]: result }))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setError(errorText(err))
+    } finally {
+      setChecking((current) => current.filter((id) => id !== channel.id))
+    }
+  }
+
+  async function checkAll(): Promise<void> {
+    if (checkingAll || channels.length === 0) return
+    setCheckingAll(true)
+    try {
+      for (const channel of channels) {
+        await checkChannel(channel)
+      }
+    } finally {
+      setCheckingAll(false)
+    }
+  }
+
+  const activeChannel = channels.find((channel) => channel.id === player?.channelId) ?? null
+  const activeName = player?.channelName ?? activeChannel?.name ?? ''
+  const activeLogo = player?.channelLogo ?? activeChannel?.logo ?? null
+  const onAir = Boolean(player?.channelId && player.playing)
 
   return (
     <div className="space-y-6">
@@ -133,13 +282,51 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
       )}
 
       <section className={cardClass}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm uppercase tracking-wide text-slate-400">Сейчас в эфире</h2>
+          <span
+            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs ${
+              onAir ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${onAir ? 'bg-emerald-400' : 'bg-slate-500'}`}
+            />
+            {onAir ? 'В эфире' : player?.channelId ? 'Остановлен' : 'Канал не выбран'}
+          </span>
+        </div>
+
+        {player?.channelId ? (
+          <div className="flex items-center gap-3 rounded-xl bg-slate-950/60 p-3">
+            <ChannelLogo name={activeName} logo={activeLogo} large />
+            <div className="min-w-0">
+              <p className="truncate font-medium">{activeName || 'Канал'}</p>
+              <p className="truncate text-xs text-slate-500">{player.channelUrl}</p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Выберите канал кнопкой «В эфир» — он появится здесь и на экране плеера.
+          </p>
+        )}
+      </section>
+
+      <section className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm uppercase tracking-wide text-slate-400">Каналы</h2>
             <p className="mt-1 text-xs text-slate-500">Поддерживаются списки M3U и M3U8</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs text-slate-500">{channels.length} шт.</span>
+            <button
+              type="button"
+              className={ghostButtonClass}
+              disabled={busy || checkingAll || channels.length === 0}
+              onClick={() => void checkAll()}
+            >
+              {checkingAll ? 'Проверка…' : 'Проверить все'}
+            </button>
             <input
               ref={importInput}
               type="file"
@@ -158,41 +345,119 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
           </div>
         </div>
 
-        <ul className="divide-y divide-slate-800">
+        <ul className="space-y-2">
           {channels.length === 0 && (
             <li className="py-6 text-center text-sm text-slate-500">
               Пока нет каналов. Добавьте HLS-ссылку ниже или импортируйте M3U-файл.
             </li>
           )}
-          {channels.map((channel) => (
-            <li key={channel.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{channel.name}</p>
-                <p className="truncate text-xs text-slate-500">{channel.url}</p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <button
-                  type="button"
-                  className={ghostButtonClass}
-                  disabled={busy}
-                  onClick={() => void play(channel)}
-                >
-                  В эфир
-                </button>
-                <button
-                  type="button"
-                  className={ghostButtonClass}
-                  disabled={busy}
-                  onClick={() => void removeChannel(channel)}
-                >
-                  Удалить
-                </button>
-              </div>
-            </li>
-          ))}
+          {channels.map((channel) => {
+            const check = checks[channel.id]
+            const isChecking = checking.includes(channel.id)
+            const isActive = onAir && player?.channelId === channel.id
+
+            return (
+              <li
+                key={channel.id}
+                className={`rounded-xl border p-3 transition ${
+                  isActive
+                    ? 'border-emerald-700 bg-emerald-950/20'
+                    : 'border-slate-800 bg-slate-950/40'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <ChannelLogo name={channel.name} logo={channel.logo} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate font-medium">{channel.name}</p>
+                      {isActive && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950 px-2 py-0.5 text-xs text-emerald-300">
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                          В эфире
+                        </span>
+                      )}
+                      {!channel.enabled && (
+                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-400">
+                          выключен
+                        </span>
+                      )}
+                      {isChecking ? (
+                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-400">
+                          проверка…
+                        </span>
+                      ) : check ? (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs ${
+                            check.online
+                              ? 'bg-emerald-950 text-emerald-300'
+                              : 'bg-rose-950 text-rose-300'
+                          }`}
+                          title={checkTitle(check)}
+                        >
+                          {check.online
+                            ? `доступен${check.latencyMs !== null ? ` · ${formatLatency(check.latencyMs)}` : ''}`
+                            : 'недоступен'}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-500">
+                          не проверялся
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-slate-500">{channel.url}</p>
+                    {check && !isChecking && (
+                      <p className="text-[11px] text-slate-500">
+                        Проверен{' '}
+                        {new Date(check.checkedAt).toLocaleTimeString('ru-RU', {
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                        {check.online && check.status ? ` · HTTP ${check.status}` : ''}
+                        {!check.online && check.error === 'timeout' ? ' · таймаут' : ''}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      className={ghostButtonClass}
+                      disabled={busy || isChecking}
+                      onClick={() => void checkChannel(channel)}
+                    >
+                      Проверить
+                    </button>
+                    <button
+                      type="button"
+                      className={ghostButtonClass}
+                      disabled={busy}
+                      onClick={() => void toggleEnabled(channel)}
+                    >
+                      {channel.enabled ? 'Выключить' : 'Включить'}
+                    </button>
+                    <button
+                      type="button"
+                      className={isActive ? ghostButtonClass : buttonClass}
+                      disabled={busy}
+                      onClick={() => void play(channel)}
+                    >
+                      {isActive ? 'Повторить эфир' : 'В эфир'}
+                    </button>
+                    <button
+                      type="button"
+                      className={ghostButtonClass}
+                      disabled={busy}
+                      onClick={() => void removeChannel(channel)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              </li>
+            )
+          })}
         </ul>
 
-        <form onSubmit={addChannel} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
+        <form onSubmit={addChannel} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.5fr_1.5fr_auto]">
           <input
             className={inputClass}
             placeholder="Название"
@@ -207,6 +472,13 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             required
+          />
+          <input
+            className={inputClass}
+            placeholder="URL логотипа (необязательно)"
+            type="url"
+            value={logo}
+            onChange={(event) => setLogo(event.target.value)}
           />
           <button type="submit" className={buttonClass} disabled={busy}>
             Добавить

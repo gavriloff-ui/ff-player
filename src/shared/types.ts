@@ -14,6 +14,14 @@ export interface ChannelImportResult {
   invalid: number
 }
 
+export interface ChannelCheckResult {
+  online: boolean
+  status: number | null
+  latencyMs: number | null
+  checkedAt: string
+  error: 'timeout' | 'network' | null
+}
+
 export interface RadioStation {
   id: string
   name: string
@@ -130,6 +138,7 @@ export interface PlayerState {
   channelId: string | null
   channelName: string | null
   channelUrl: string | null
+  channelLogo: string | null
   playing: boolean
   muted: boolean
   volume: number
@@ -162,7 +171,13 @@ export type PlayerCommand =
   | { type: 'pause' }
   | { type: 'stop' }
   | { type: 'volume'; volume: number }
-  | { type: 'channel'; channelId: string; channelName: string; channelUrl: string }
+  | {
+      type: 'channel'
+      channelId: string
+      channelName: string
+      channelUrl: string
+      channelLogo?: string | null
+    }
   | { type: 'ad-prepare'; ad: AdPlayback }
   | { type: 'ad-play'; ad: AdPlayback }
   | { type: 'ad-stop' }
