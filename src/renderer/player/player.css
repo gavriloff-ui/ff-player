@@ -64,6 +64,23 @@ body,
   color: #6b7280;
 }
 
+.player__urls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.player__url {
+  padding: 4px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #e5e7eb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+
 .player__error {
   position: absolute;
   left: 50%;

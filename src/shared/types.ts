@@ -14,6 +14,11 @@ export interface ChannelImportResult {
   invalid: number
 }
 
+export interface PanelInfo {
+  port: number
+  urls: string[]
+}
+
 export interface ChannelCheckResult {
   online: boolean
   status: number | null
@@ -271,6 +276,7 @@ export interface PlayerApi {
   reportState: (patch: Partial<PlayerState>) => Promise<boolean>
   reportAdEvent: (event: AdPlayerEvent) => Promise<boolean>
   getSettings: () => Promise<AppSettings>
+  getPanelInfo: () => Promise<PanelInfo>
   onState: (callback: (state: PlayerState) => void) => () => void
   onCommand: (callback: (command: PlayerCommand) => void) => () => void
 }

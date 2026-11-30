@@ -22,6 +22,7 @@ export default function App() {
   const [reloadKey, setReloadKey] = useState(0)
   const [clock, setClock] = useState(() => new Date())
   const [ad, setAd] = useState<AdPlayback | null>(null)
+  const [panelUrls, setPanelUrls] = useState<string[]>([])
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const adVideoRef = useRef<HTMLVideoElement>(null)
@@ -71,6 +72,22 @@ export default function App() {
     void window.api.getSettings().then((settings) => setRadio(settings.radioUrl, settings.radioEnabled))
     return () => radioHlsRef.current?.destroy()
   }, [setRadio])
+
+  useEffect(() => {
+    if (state.channelUrl) return
+    let cancelled = false
+    void window.api
+      .getPanelInfo()
+      .then((info) => {
+        if (!cancelled) setPanelUrls(info.urls)
+      })
+      .catch(() => {
+        if (!cancelled) setPanelUrls([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [state.channelUrl])
 
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 1000)
@@ -329,8 +346,19 @@ export default function App() {
           <div className="player__logo">FF Player</div>
           <p>Канал не выбран</p>
           <p className="player__hint">
-            Откройте панель управления: http://&lt;ip-экрана&gt;:7575
+            Откройте панель управления с телефона или компьютера в этой сети:
           </p>
+          {panelUrls.length > 0 ? (
+            <div className="player__urls">
+              {panelUrls.map((url) => (
+                <p key={url} className="player__url">
+                  {url}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="player__url">http://&lt;IP-экрана&gt;:7575</p>
+          )}
         </div>
       )}
 

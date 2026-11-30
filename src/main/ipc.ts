@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { AdPlayerEvent, PlayerState } from '../shared/types'
 import { adEngine } from './services/ads/engine'
 import { getPlayerState, updatePlayerState } from './services/playerBridge'
+import { getPanelInfo } from './services/network'
 import { getSettings } from './services/settings'
 
 export function registerIpc(): void {
@@ -18,4 +19,6 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('app:settings', () => getSettings())
+
+  ipcMain.handle('app:panel-info', () => getPanelInfo())
 }
