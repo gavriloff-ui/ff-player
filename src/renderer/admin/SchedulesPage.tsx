@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Schedule, ScheduleDraft, ScheduleKind } from '@shared/types'
 import { api, ApiError } from '@renderer/lib/api'
 import {
@@ -29,8 +29,11 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
   const [anchor, setAnchor] = useState<'playback' | 'clock'>('playback')
   const [times, setTimes] = useState('09:00, 12:00, 15:00, 18:00')
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6, 0])
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingEnabled, setEditingEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const { confirm, dialog } = useConfirm()
 
@@ -87,10 +90,21 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
       config = { times: parsedTimes, days }
     }
 
+    const draft: ScheduleDraft = {
+      name: name.trim(),
+      kind,
+      config,
+      enabled: editingId ? editingEnabled : true
+    }
+
     setBusy(true)
     try {
-      await api.createSchedule({ name: name.trim(), kind, config, enabled: true })
-      setName('')
+      if (editingId) {
+        await api.updateSchedule(editingId, draft)
+      } else {
+        await api.createSchedule(draft)
+      }
+      resetForm()
       await refresh()
     } catch (err) {
       setError(errorText(err))
@@ -99,10 +113,44 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
     }
   }
 
+  function resetForm(): void {
+    setEditingId(null)
+    setEditingEnabled(true)
+    setName('')
+    setKind('ad_interval')
+    setEveryMinutes(30)
+    setAnchor('playback')
+    setTimes('09:00, 12:00, 15:00, 18:00')
+    setDays([1, 2, 3, 4, 5, 6, 0])
+  }
+
+  function startEdit(schedule: Schedule): void {
+    setEditingId(schedule.id)
+    setEditingEnabled(schedule.enabled)
+    setName(schedule.name)
+    setKind(schedule.kind)
+
+    if (schedule.kind === 'ad_interval') {
+      const config = schedule.config as { everyMinutes?: number; anchor?: 'playback' | 'clock' }
+      setEveryMinutes(config.everyMinutes ?? 30)
+      setAnchor(config.anchor === 'clock' ? 'clock' : 'playback')
+    } else if (schedule.kind !== 'ad_manual') {
+      const config = schedule.config as { times?: string[]; days?: number[] }
+      setTimes(config.times?.join(', ') ?? '')
+      setDays(config.days && config.days.length > 0 ? config.days : [1, 2, 3, 4, 5, 6, 0])
+    }
+
+    setError(null)
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
   async function toggle(schedule: Schedule): Promise<void> {
     setBusy(true)
     try {
       await api.updateSchedule(schedule.id, { enabled: !schedule.enabled })
+      if (editingId === schedule.id) {
+        setEditingEnabled(!schedule.enabled)
+      }
       await refresh()
     } catch (err) {
       setError(errorText(err))
@@ -125,6 +173,9 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
     setBusy(true)
     try {
       await api.deleteSchedule(schedule.id)
+      if (editingId === schedule.id) {
+        resetForm()
+      }
       await refresh()
     } catch (err) {
       setError(errorText(err))
@@ -161,7 +212,12 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
         ) : (
           <ul className="divide-y divide-slate-800">
             {schedules.map((schedule) => (
-              <li key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li
+                key={schedule.id}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg py-3 ${
+                  editingId === schedule.id ? 'bg-sky-950/30 px-2' : ''
+                }`}
+              >
                 <div className="min-w-0">
                   <p className="font-medium">
                     {schedule.name}
@@ -174,12 +230,25 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
                     >
                       {schedule.enabled ? 'вкл' : 'выкл'}
                     </span>
+                    {editingId === schedule.id && (
+                      <span className="ml-2 rounded bg-sky-950 px-2 py-0.5 text-xs text-sky-300">
+                        редактируется
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-slate-500">
                     {KIND_LABELS[schedule.kind] ?? schedule.kind} · {scheduleSummary(schedule)}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    className={ghostButtonClass}
+                    disabled={busy}
+                    onClick={() => startEdit(schedule)}
+                  >
+                    Изменить
+                  </button>
                   <button
                     type="button"
                     className={ghostButtonClass}
@@ -204,9 +273,11 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
       </section>
 
       <section className={cardClass}>
-        <h2 className="text-sm uppercase tracking-wide text-slate-400">Новое расписание</h2>
+        <h2 className="text-sm uppercase tracking-wide text-slate-400">
+          {editingId ? 'Редактирование расписания' : 'Новое расписание'}
+        </h2>
 
-        <form onSubmit={createSchedule} className="grid gap-3 sm:grid-cols-2">
+        <form ref={formRef} onSubmit={createSchedule} className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-xs uppercase tracking-wide text-slate-400">
             Название
             <input
@@ -299,10 +370,15 @@ export default function SchedulesPage({ onUnauthorized }: { onUnauthorized: () =
             </>
           )}
 
-          <div className="sm:col-span-2">
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
             <button type="submit" className={buttonClass} disabled={busy}>
-              Создать расписание
+              {editingId ? 'Сохранить' : 'Создать расписание'}
             </button>
+            {editingId && (
+              <button type="button" className={ghostButtonClass} onClick={resetForm}>
+                Отмена
+              </button>
+            )}
           </div>
         </form>
       </section>
