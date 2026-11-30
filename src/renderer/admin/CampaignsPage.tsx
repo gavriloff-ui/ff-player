@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type DragEvent,
+  type FormEvent
+} from 'react'
 import type {
   AdAsset,
   CampaignDraft,
   CampaignWithRelations,
   Schedule
 } from '@shared/types'
-import { api, ApiError } from '@renderer/lib/api'
+import { api, ApiError, mediaUrl } from '@renderer/lib/api'
 import {
   buttonClass,
   cardClass,
@@ -13,6 +19,7 @@ import {
   daysLabel,
   daysToMask,
   errorText,
+  formatAdDuration,
   ghostButtonClass,
   inputClass,
   maskToDays,
@@ -21,13 +28,37 @@ import {
 } from './ui'
 import { useConfirm } from './ConfirmDialog'
 
+interface DraftItem {
+  uid: string
+  assetId: string
+  repeats: number
+}
+
+function createDraftItem(assetId: string): DraftItem {
+  const uid =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${assetId}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  return { uid, assetId, repeats: 1 }
+}
+
+function reorder<T>(values: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= values.length || to >= values.length) {
+    return values
+  }
+  const next = [...values]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved as T)
+  return next
+}
+
 export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [campaigns, setCampaigns] = useState<CampaignWithRelations[]>([])
   const [assets, setAssets] = useState<AdAsset[]>([])
   const [schedules, setSchedules] = useState<Schedule[]>([])
   const [name, setName] = useState('')
   const [assetId, setAssetId] = useState('')
-  const [items, setItems] = useState<Array<{ assetId: string; repeats: number }>>([])
+  const [items, setItems] = useState<DraftItem[]>([])
   const [scheduleId, setScheduleId] = useState('')
   const [priority, setPriority] = useState(0)
   const [weight, setWeight] = useState(1)
@@ -40,6 +71,9 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [previewAsset, setPreviewAsset] = useState<AdAsset | null>(null)
+  const [draggedUid, setDraggedUid] = useState<string | null>(null)
+  const [dragOverUid, setDragOverUid] = useState<string | null>(null)
 
   const { confirm, dialog } = useConfirm()
 
@@ -74,6 +108,15 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    if (!previewAsset) return
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') setPreviewAsset(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [previewAsset])
+
   async function createCampaign(event: FormEvent): Promise<void> {
     event.preventDefault()
     if (!name.trim() || items.length === 0) {
@@ -92,7 +135,7 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
     const draft: CampaignDraft = {
       name: name.trim(),
       assetId: items[0]?.assetId ?? '',
-      items,
+      items: items.map((item) => ({ assetId: item.assetId, repeats: item.repeats })),
       scheduleId: scheduleId || null,
       enabled,
       priority,
@@ -142,7 +185,12 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
     setEditingId(campaign.id)
     setName(campaign.name)
     setAssetId('')
-    setItems(campaign.items.map((item) => ({ assetId: item.assetId, repeats: item.repeats })))
+    setItems(
+      campaign.items.map((item) => {
+        const draftItem = createDraftItem(item.assetId)
+        return { ...draftItem, repeats: item.repeats }
+      })
+    )
     setScheduleId(campaign.scheduleId ?? '')
     setPriority(campaign.priority)
     setWeight(campaign.weight)
@@ -200,20 +248,64 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
 
   function addItem(): void {
     if (!assetId || items.length >= 100) return
-    setItems((current) => [...current, { assetId, repeats: 1 }])
+    setItems((current) => [...current, createDraftItem(assetId)])
     setAssetId('')
   }
 
+  function removeItem(uid: string): void {
+    setItems((current) => current.filter((item) => item.uid !== uid))
+  }
+
+  function setItemRepeats(uid: string, repeats: number): void {
+    setItems((current) =>
+      current.map((item) =>
+        item.uid === uid
+          ? { ...item, repeats: Math.max(1, Math.min(20, repeats || 1)) }
+          : item
+      )
+    )
+  }
+
   function moveItem(index: number, direction: -1 | 1): void {
-    setItems((current) => {
-      const target = index + direction
-      if (target < 0 || target >= current.length) return current
-      const next = [...current]
-      const item = next[index]
-      next[index] = next[target] as { assetId: string; repeats: number }
-      next[target] = item as { assetId: string; repeats: number }
-      return next
-    })
+    setItems((current) => reorder(current, index, index + direction))
+  }
+
+  function dragStart(event: DragEvent<HTMLDivElement>, uid: string): void {
+    const target = event.target as HTMLElement
+    if (target.closest('input, button, select, textarea, a')) {
+      event.preventDefault()
+      return
+    }
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', uid)
+    setDraggedUid(uid)
+  }
+
+  function dragOver(event: DragEvent<HTMLDivElement>, uid: string): void {
+    if (!draggedUid || draggedUid === uid) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setDragOverUid(uid)
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>, uid: string): void {
+    event.preventDefault()
+    const sourceUid = draggedUid ?? event.dataTransfer.getData('text/plain')
+    setDraggedUid(null)
+    setDragOverUid(null)
+    if (!sourceUid || sourceUid === uid) return
+    setItems((current) =>
+      reorder(
+        current,
+        current.findIndex((item) => item.uid === sourceUid),
+        current.findIndex((item) => item.uid === uid)
+      )
+    )
+  }
+
+  function dragEnd(): void {
+    setDraggedUid(null)
+    setDragOverUid(null)
   }
 
   return (
@@ -253,6 +345,38 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
                         {campaign.enabled ? 'вкл' : 'выкл'}
                       </span>
                     </p>
+                    {campaign.items.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {campaign.items.map((item) => (
+                          <button
+                            key={`${campaign.id}-${item.assetId}-${item.sortOrder}`}
+                            type="button"
+                            onClick={() => setPreviewAsset(item.asset)}
+                            className="group relative h-9 w-14 overflow-hidden rounded border border-slate-800 bg-black"
+                            title={`${item.asset.name}${item.repeats > 1 ? ` ×${item.repeats}` : ''} — предпросмотр`}
+                            aria-label={`Предпросмотр: ${item.asset.name}`}
+                          >
+                            {item.asset.thumb ? (
+                              <img
+                                src={mediaUrl(item.asset.thumb)}
+                                alt=""
+                                draggable={false}
+                                className="h-full w-full object-cover transition group-hover:opacity-80"
+                              />
+                            ) : (
+                              <span className="flex h-full w-full items-center justify-center text-[10px] text-slate-600">
+                                —
+                              </span>
+                            )}
+                            {item.repeats > 1 && (
+                              <span className="absolute bottom-0 right-0 bg-black/75 px-1 text-[10px] text-slate-200">
+                                ×{item.repeats}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <p className="text-xs text-slate-500">
                       {campaign.items.map((item) => `${item.asset.name}${item.repeats > 1 ? ` ×${item.repeats}` : ''}`).join(' → ')} · {scheduleSummary(campaign.schedule)}
                     </p>
@@ -345,24 +469,124 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
           </div>
 
           <div className="space-y-2 rounded-lg bg-slate-950/60 p-3 text-sm sm:col-span-2">
-            <p className="text-xs uppercase tracking-wide text-slate-400">Порядок роликов в блоке</p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-xs uppercase tracking-wide text-slate-400">Порядок роликов в блоке</p>
+              <p className="text-[11px] text-slate-500">Перетащите карточку мышью, чтобы изменить порядок</p>
+            </div>
             {items.length === 0 ? (
               <p className="text-slate-500">Добавьте один или несколько роликов. Они будут показаны по порядку.</p>
-            ) : items.map((item, index) => {
-              const asset = assets.find((value) => value.id === item.assetId)
-              return (
-                <div key={`${item.assetId}-${index}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 p-2">
-                  <span className="w-5 text-slate-500">{index + 1}</span>
-                  <span className="min-w-32 flex-1 truncate">{asset?.name ?? 'Удалённый ролик'}</span>
-                  <label className="flex items-center gap-2 text-xs text-slate-400">Повторов
-                    <input className="w-16 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100" type="number" min={1} max={20} value={item.repeats} onChange={(event) => setItems((current) => current.map((value, itemIndex) => itemIndex === index ? { ...value, repeats: Math.max(1, Math.min(20, Number(event.target.value) || 1)) } : value))} />
-                  </label>
-                  <button type="button" className={ghostButtonClass} disabled={index === 0 || busy} onClick={() => moveItem(index, -1)}>↑</button>
-                  <button type="button" className={ghostButtonClass} disabled={index === items.length - 1 || busy} onClick={() => moveItem(index, 1)}>↓</button>
-                  <button type="button" className={dangerButtonClass} disabled={busy} onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Убрать</button>
-                </div>
-              )
-            })}
+            ) : (
+              items.map((item, index) => {
+                const asset = assets.find((value) => value.id === item.assetId)
+                const isDragging = draggedUid === item.uid
+                const isDropTarget =
+                  Boolean(draggedUid) && dragOverUid === item.uid && draggedUid !== item.uid
+                return (
+                  <div
+                    key={item.uid}
+                    draggable
+                    onDragStart={(event) => dragStart(event, item.uid)}
+                    onDragOver={(event) => dragOver(event, item.uid)}
+                    onDrop={(event) => drop(event, item.uid)}
+                    onDragEnd={dragEnd}
+                    className={`flex flex-wrap items-center gap-3 rounded-lg border bg-slate-900 p-2 transition ${
+                      isDragging ? 'border-sky-500/40 opacity-40' : 'border-transparent'
+                    } ${isDropTarget ? 'border-sky-500 ring-1 ring-sky-500' : ''}`}
+                  >
+                    <span
+                      className="flex w-4 shrink-0 cursor-grab select-none items-center justify-center text-slate-500 active:cursor-grabbing"
+                      title="Перетащите, чтобы изменить порядок"
+                      aria-hidden="true"
+                    >
+                      ⠿
+                    </span>
+                    <span className="w-4 shrink-0 text-center text-xs tabular-nums text-slate-500">
+                      {index + 1}
+                    </span>
+                    <button
+                      type="button"
+                      className="group relative h-14 w-24 shrink-0 overflow-hidden rounded-md bg-black"
+                      onClick={() => asset && setPreviewAsset(asset)}
+                      disabled={!asset}
+                      title={asset ? 'Открыть предпросмотр' : 'Ролик удалён'}
+                      aria-label={asset ? `Предпросмотр: ${asset.name}` : 'Ролик удалён'}
+                    >
+                      {asset?.thumb ? (
+                        <img
+                          src={mediaUrl(asset.thumb)}
+                          alt=""
+                          draggable={false}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center text-[10px] uppercase text-slate-600">
+                          нет превью
+                        </span>
+                      )}
+                      {asset && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-lg text-white opacity-0 transition group-hover:opacity-100">
+                          ▶
+                        </span>
+                      )}
+                      {asset && (
+                        <span className="absolute bottom-0 right-0 rounded-tl bg-black/75 px-1 text-[10px] tabular-nums text-slate-200">
+                          {formatAdDuration(asset.durationMs)}
+                        </span>
+                      )}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{asset?.name ?? 'Удалённый ролик'}</p>
+                      <p className="text-xs text-slate-500">
+                        {asset
+                          ? `${asset.kind === 'image' ? 'Изображение' : 'Видео'}${
+                              asset.width && asset.height
+                                ? ` · ${asset.width}×${asset.height}`
+                                : ''
+                            } · ${formatAdDuration(asset.durationMs)}`
+                          : 'Файл недоступен'}
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-slate-400">
+                      Повторов
+                      <input
+                        className="w-14 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={item.repeats}
+                        onChange={(event) => setItemRepeats(item.uid, Number(event.target.value))}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className={ghostButtonClass}
+                      disabled={index === 0 || busy}
+                      onClick={() => moveItem(index, -1)}
+                      aria-label="Переместить выше"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className={ghostButtonClass}
+                      disabled={index === items.length - 1 || busy}
+                      onClick={() => moveItem(index, 1)}
+                      aria-label="Переместить ниже"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className={dangerButtonClass}
+                      disabled={busy}
+                      onClick={() => removeItem(item.uid)}
+                    >
+                      Убрать
+                    </button>
+                  </div>
+                )
+              })
+            )}
           </div>
 
           <label className="space-y-1 text-xs uppercase tracking-wide text-slate-400">
@@ -491,6 +715,52 @@ export default function CampaignsPage({ onUnauthorized }: { onUnauthorized: () =
           </div>
         </form>
       </section>
+
+      {previewAsset && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Просмотр ролика: ${previewAsset.name}`}
+          onClick={() => setPreviewAsset(null)}
+        >
+          <div
+            className="w-full max-w-4xl space-y-2"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 text-sm text-slate-200">
+              <p className="truncate font-medium">{previewAsset.name}</p>
+              <button
+                type="button"
+                className={ghostButtonClass}
+                onClick={() => setPreviewAsset(null)}
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="overflow-hidden rounded-xl border border-slate-700 bg-black">
+              <video
+                key={previewAsset.id}
+                src={mediaUrl(previewAsset.playFile)}
+                poster={previewAsset.thumb ? mediaUrl(previewAsset.thumb) : undefined}
+                controls
+                autoPlay
+                muted
+                loop
+                playsInline
+                className="max-h-[70vh] w-full"
+              />
+            </div>
+            <p className="text-xs text-slate-400">
+              {previewAsset.kind === 'image' ? 'Изображение' : 'Видео'} ·{' '}
+              {formatAdDuration(previewAsset.durationMs)}
+              {previewAsset.width && previewAsset.height
+                ? ` · ${previewAsset.width}×${previewAsset.height}`
+                : ''}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
