@@ -27,7 +27,7 @@ win:
 publish:
   provider: github
   owner: gavriloff-ui
-  repo: ff-player-releases
+  repo: ff-player
   releaseType: release
 
 nsis:
