@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
 import ffmpegPath from 'ffmpeg-static'
@@ -40,6 +42,15 @@ interface ProbeData {
 }
 
 function ffmpegBinary(): string {
+  // Windows packages stage ffmpeg.exe as an extra resource (see
+  // scripts/prepare-win-binaries.mjs); this also makes Windows builds made on
+  // Linux/WSL work, where ffmpeg-static contains a Linux binary.
+  if (process.platform === 'win32' && app.isPackaged) {
+    const bundled = join(process.resourcesPath, 'ffmpeg.exe')
+    if (existsSync(bundled)) {
+      return bundled
+    }
+  }
   return executablePath(ffmpegPath)
 }
 

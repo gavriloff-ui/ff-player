@@ -16,8 +16,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "postinstall": "electron-builder install-app-deps",
-    "pack:win": "npm run build && electron-builder --win --publish never",
+    "pack:win": "npm run build && node scripts/prepare-win-binaries.mjs && electron-builder --win --publish never",
     "pack:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {

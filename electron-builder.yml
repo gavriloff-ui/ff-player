@@ -6,9 +6,17 @@ directories:
   output: release
   buildResources: build
 
+# better-sqlite3 v13 ships N-API prebuilds for every platform (prebuilds/*.node),
+# so there is no need to compile native modules during packaging. Rebuilding
+# also breaks cross-platform builds (node-gyp cannot cross-compile from Linux).
+npmRebuild: false
+
 files:
   - out/**/*
   - package.json
+  # Never ship a host-built binary (e.g. a Linux build made by `install-app-deps`
+  # on WSL): better-sqlite3 prefers build/Release over prebuilds at runtime.
+  - '!node_modules/better-sqlite3/build/**'
 
 asarUnpack:
   - node_modules/better-sqlite3/**
@@ -16,6 +24,14 @@ asarUnpack:
   - node_modules/ffprobe-static/**
 
 win:
+  # ffmpeg-static only ships the host binary; the Windows build gets it from
+  # build/bin (staged by scripts/prepare-win-binaries.mjs) instead.
+  files:
+    - '!node_modules/ffmpeg-static/ffmpeg'
+    - '!node_modules/ffmpeg-static/ffmpeg.exe'
+  extraResources:
+    - from: build/bin/ffmpeg-win32-x64.exe
+      to: ffmpeg.exe
   target:
     - target: nsis
       arch:

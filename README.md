@@ -93,6 +93,29 @@ npm run dev
 на каждый push в `main`, по тегам `v*` и вручную. Готовые `.exe` лежат в артефактах
 соответствующего запуска.
 
+### Сборка Windows на Linux/WSL
+
+`npm run pack:win` можно запускать из Linux/WSL. Для NSIS-установщика нужен Wine:
+electron-builder использует его, чтобы прописать иконку и версию в `.exe` и собрать
+деинсталлятор.
+
+```bash
+sudo apt install wine
+```
+
+В Ubuntu 26.04+ пакеты Wine ставят только команды с суффиксом (`wine64-stable`),
+а electron-builder ищет `wine`. Если после установки `wine --version` не работает:
+
+```bash
+sudo ln -s /usr/bin/wine64-stable /usr/local/bin/wine
+```
+
+При сборке скрипт `scripts/prepare-win-binaries.mjs` кладёт Windows-версию ffmpeg
+в `build/bin` (при нативной сборке на Windows она копируется из `ffmpeg-static`).
+Пересборка нативных модулей не выполняется: `better-sqlite3` поставляет готовые
+N-API-бинарники для всех платформ. Без Wine остаётся только сборка через GitHub
+Actions.
+
 ## Установка на экран (Windows)
 
 1. Скачайте `ff-player-setup-<версия>-x64.exe` из артефактов GitHub Actions
