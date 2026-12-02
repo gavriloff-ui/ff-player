@@ -13,7 +13,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   radioUrl: null,
   radioEnabled: false,
   restoreChannel: true,
-  lastChannelId: null
+  lastChannelId: null,
+  radioDuringAds: false
 }
 
 export function getSettings(): AppSettings {

@@ -203,6 +203,7 @@ export interface AppSettings {
   radioEnabled: boolean
   restoreChannel: boolean
   lastChannelId: string | null
+  radioDuringAds: boolean
 }
 
 export interface HealthInfo {

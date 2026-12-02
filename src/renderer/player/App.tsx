@@ -40,12 +40,17 @@ export default function App() {
   stateRef.current = state
   const progressRef = useRef({ time: 0, at: Date.now() })
   const restoredRef = useRef(false)
+  // Mirrors of settings used inside audio sync, which runs from callbacks.
+  const radioDuringAdsRef = useRef(false)
+  const radioEnabledRef = useRef(false)
 
   const syncAudio = useCallback(() => {
     const radio = radioRef.current
     const video = videoRef.current
-    const radioActive = Boolean(radio?.src) && !stateRef.current.screenBlank && !adRef.current
-    if (video) video.muted = radioActive || stateRef.current.muted
+    const radioOn = Boolean(radio?.src) && radioEnabledRef.current
+    const onAir = radioOn && !stateRef.current.screenBlank
+    const radioActive = onAir && (!adRef.current || radioDuringAdsRef.current)
+    if (video) video.muted = onAir || stateRef.current.muted
     if (radio) {
       radio.volume = stateRef.current.volume
       if (radioActive) void radio.play().catch(() => undefined)
@@ -78,10 +83,48 @@ export default function App() {
     void window.api.getState().then(setState)
     void window.api.getSettings().then((loaded) => {
       setSettings(loaded)
+      radioDuringAdsRef.current = loaded.radioDuringAds
+      radioEnabledRef.current = loaded.radioEnabled
       setRadio(loaded.radioUrl, loaded.radioEnabled)
     })
     return () => radioHlsRef.current?.destroy()
   }, [setRadio])
+
+  // The panel is open on another device, so settings can change while the
+  // player runs: pick up the radio flags without restarting anything.
+  useEffect(() => {
+    function reload(): void {
+      void window.api
+        .getSettings()
+        .then((loaded) => {
+          setSettings(loaded)
+          radioDuringAdsRef.current = loaded.radioDuringAds
+          if (loaded.radioEnabled !== radioEnabledRef.current) {
+            radioEnabledRef.current = loaded.radioEnabled
+            setRadio(loaded.radioUrl, loaded.radioEnabled)
+            return
+          }
+          if (loaded.radioDuringAds && adRef.current) {
+            // Resume the radio if an ad is on air right now.
+            syncAudio()
+          }
+        })
+        .catch(() => undefined)
+    }
+
+    function onVisibility(): void {
+      if (document.visibilityState === 'visible') reload()
+    }
+
+    const timer = setInterval(reload, 15_000)
+    window.addEventListener('focus', reload)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', reload)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [setRadio, syncAudio])
 
   useEffect(() => {
     if (state.channelUrl) return
@@ -188,7 +231,12 @@ export default function App() {
       if (videoRef.current) {
         videoRef.current.muted = true
       }
-      radioRef.current?.pause()
+
+      // The radio keeps playing when the setting allows it; syncAudio owns
+      // the actual play/pause decision.
+      if (!radioDuringAdsRef.current) {
+        radioRef.current?.pause()
+      }
 
       apply({ adPlaying: true })
       void video.play().catch(() => finishAd('error', 'autoplay_blocked'))

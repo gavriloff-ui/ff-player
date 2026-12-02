@@ -216,6 +216,23 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
             onChange={(event) => void patch({ adsEnabled: event.target.checked })}
           />
         </label>
+
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-slate-950/60 px-4 py-3">
+          <span>
+            <span className="block text-sm font-medium">Продолжать радио во время рекламы</span>
+            <span className="block text-xs text-slate-500">
+              Музыка станции играет фоном, если у ролика нет звука; со звуком ролика радио
+              ставится на паузу
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-sky-600"
+            checked={settings.radioDuringAds}
+            disabled={busy}
+            onChange={(event) => void patch({ radioDuringAds: event.target.checked })}
+          />
+        </label>
       </section>
 
       <section className={cardClass}>

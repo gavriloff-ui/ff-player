@@ -92,7 +92,8 @@ export const settingsPatchSchema = z
     radioUrl: z.string().url().max(2048).nullable().optional(),
     radioEnabled: z.boolean().optional(),
     restoreChannel: z.boolean().optional(),
-    lastChannelId: z.string().nullable().optional()
+    lastChannelId: z.string().nullable().optional(),
+    radioDuringAds: z.boolean().optional()
   })
   .strict()
 
