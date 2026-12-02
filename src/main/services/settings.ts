@@ -11,7 +11,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   monitorPower: false,
   autoUpdate: true,
   radioUrl: null,
-  radioEnabled: false
+  radioEnabled: false,
+  restoreChannel: true,
+  lastChannelId: null
 }
 
 export function getSettings(): AppSettings {

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
   AdPlayerEvent,
   AppSettings,
+  Channel,
   PanelInfo,
   PlayerApi,
   PlayerCommand,
@@ -19,6 +20,8 @@ const api: PlayerApi = {
   getSettings: () => ipcRenderer.invoke('app:settings') as Promise<AppSettings>,
 
   getPanelInfo: () => ipcRenderer.invoke('app:panel-info') as Promise<PanelInfo>,
+
+  getRestoreChannel: () => ipcRenderer.invoke('player:restore-channel') as Promise<Channel | null>,
 
   onState: (callback) => {
     const listener = (_event: IpcRendererEvent, state: PlayerState): void => callback(state)

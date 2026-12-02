@@ -48,6 +48,7 @@ export const playerCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pause') }),
   z.object({ type: z.literal('stop') }),
   z.object({ type: z.literal('volume'), volume: z.number().min(0).max(1) }),
+  z.object({ type: z.literal('restore') }),
   z.object({
     type: z.literal('channel'),
     channelId: z.string().min(1),
@@ -89,7 +90,9 @@ export const settingsPatchSchema = z
     monitorPower: z.boolean().optional(),
     autoUpdate: z.boolean().optional(),
     radioUrl: z.string().url().max(2048).nullable().optional(),
-    radioEnabled: z.boolean().optional()
+    radioEnabled: z.boolean().optional(),
+    restoreChannel: z.boolean().optional(),
+    lastChannelId: z.string().nullable().optional()
   })
   .strict()
 

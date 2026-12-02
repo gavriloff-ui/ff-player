@@ -267,6 +267,22 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
 
         <label className="flex items-center justify-between gap-4 rounded-lg bg-slate-950/60 px-4 py-3">
           <span>
+            <span className="block text-sm font-medium">Возвращаться к последнему каналу</span>
+            <span className="block text-xs text-slate-500">
+              После перезапуска приложения или экрана включать канал, который был в эфире
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-sky-600"
+            checked={settings.restoreChannel}
+            disabled={busy}
+            onChange={(event) => void patch({ restoreChannel: event.target.checked })}
+          />
+        </label>
+
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-slate-950/60 px-4 py-3">
+          <span>
             <span className="block text-sm font-medium">Выключать монитор</span>
             <span className="block text-xs text-slate-500">
               Переводить монитор в спящий режим вместе с ночным расписанием (Windows)

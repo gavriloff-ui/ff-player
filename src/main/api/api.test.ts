@@ -214,6 +214,17 @@ describe('advertising API', () => {
     })
     expect(command.statusCode).toBe(200)
 
+    const settings = await server.inject({ method: 'GET', url: '/api/settings', headers: auth() })
+    expect((await json<{ lastChannelId: string | null }>(settings)).lastChannelId).toBe(channel.id)
+
+    const restoreCommand = await server.inject({
+      method: 'POST',
+      url: '/api/player/command',
+      headers: auth(),
+      payload: { type: 'restore' }
+    })
+    expect(restoreCommand.statusCode).toBe(200)
+
     const updated = await server.inject({
       method: 'PUT',
       url: `/api/channels/${channel.id}`,
@@ -230,12 +241,27 @@ describe('advertising API', () => {
     })
     expect(missingCheck.statusCode).toBe(404)
 
+    const disabledRestore = await server.inject({
+      method: 'POST',
+      url: '/api/player/command',
+      headers: auth(),
+      payload: { type: 'restore' }
+    })
+    expect(disabledRestore.statusCode).toBe(409)
+
     const deleted = await server.inject({
       method: 'DELETE',
       url: `/api/channels/${channel.id}`,
       headers: auth()
     })
     expect(deleted.statusCode).toBe(200)
+
+    const afterDelete = await server.inject({
+      method: 'GET',
+      url: '/api/settings',
+      headers: auth()
+    })
+    expect((await json<{ lastChannelId: string | null }>(afterDelete)).lastChannelId).toBeNull()
   })
 
   it('checks channel availability from the server side', async () => {

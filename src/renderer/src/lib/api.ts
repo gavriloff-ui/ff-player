@@ -222,6 +222,11 @@ export const api = {
       body: JSON.stringify({ content })
     }),
 
+  restoreChannel: () => request<{ ok: true }>('/api/player/command', {
+    method: 'POST',
+    body: JSON.stringify({ type: 'restore' })
+  }),
+
   updateRadioStation: (
     id: string,
     patch: Partial<Pick<RadioStation, 'name' | 'url' | 'logo' | 'genre' | 'enabled'>>

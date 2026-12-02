@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Channel, ChannelCheckResult, ChannelImportResult } from '../../shared/types'
 import { getDb } from './db'
+import { getSettings } from './settings'
 
 interface ChannelRow {
   id: string
@@ -167,6 +168,19 @@ export function updateChannel(
     .run(next.name, next.url, next.logo, next.sortOrder, next.enabled ? 1 : 0, id)
 
   return next
+}
+
+/**
+ * The channel that should resume on start-up: the remembered one, if it still
+ * exists and is enabled and the operator asked to restore it.
+ */
+export function getRestoreChannel(): Channel | null {
+  const { restoreChannel, lastChannelId } = getSettings()
+  if (!restoreChannel || !lastChannelId) {
+    return null
+  }
+  const channel = getChannel(lastChannelId)
+  return channel && channel.enabled ? channel : null
 }
 
 export function deleteChannel(id: string): boolean {

@@ -51,6 +51,18 @@ export function subscribePlayerState(listener: Listener): () => void {
   }
 }
 
+/**
+ * Commands are delivered through both the `player:command` IPC event, which
+ * preload turns into a callback, and a DOM event dispatched here. Windows
+ * reloaded in the dev server can lose the IPC binding but keep the old
+ * listener, so the player sees every command at least once.
+ */
 export function sendPlayerCommand(command: PlayerCommand): void {
-  playerWindow?.webContents.send('player:command', command)
+  const contents = playerWindow?.webContents
+  if (!contents || contents.isDestroyed()) return
+  void contents
+    .executeJavaScript(
+      `window.dispatchEvent(new CustomEvent('ff-player:command', { detail: ${JSON.stringify(command)} }))`
+    )
+    .catch(() => undefined)
 }

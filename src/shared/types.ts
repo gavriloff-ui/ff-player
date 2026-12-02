@@ -188,6 +188,7 @@ export type PlayerCommand =
   | { type: 'ad-stop' }
   | { type: 'screen'; blank: boolean }
   | { type: 'radio'; url: string | null; enabled: boolean }
+  | { type: 'restore' }
 
 export interface AppSettings {
   panelPort: number
@@ -200,6 +201,8 @@ export interface AppSettings {
   autoUpdate: boolean
   radioUrl: string | null
   radioEnabled: boolean
+  restoreChannel: boolean
+  lastChannelId: string | null
 }
 
 export interface HealthInfo {
@@ -277,6 +280,7 @@ export interface PlayerApi {
   reportAdEvent: (event: AdPlayerEvent) => Promise<boolean>
   getSettings: () => Promise<AppSettings>
   getPanelInfo: () => Promise<PanelInfo>
+  getRestoreChannel: () => Promise<Channel | null>
   onState: (callback: (state: PlayerState) => void) => () => void
   onCommand: (callback: (command: PlayerCommand) => void) => () => void
 }

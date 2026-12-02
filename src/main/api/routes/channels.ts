@@ -9,6 +9,8 @@ import {
   listChannels,
   updateChannel
 } from '../../services/channels'
+import { getPlayerState, sendPlayerCommand } from '../../services/playerBridge'
+import { getSettings, updateSettings } from '../../services/settings'
 import { requireAuth } from '../guards'
 
 export const channelRoutes: FastifyPluginAsync = async (fastify) => {
@@ -43,6 +45,16 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
     if (!channel) {
       return reply.code(404).send({ error: 'channel_not_found' })
     }
+    // Push edits of the on-air channel to the player right away.
+    if (getPlayerState().channelId === id) {
+      sendPlayerCommand({
+        type: 'channel',
+        channelId: channel.id,
+        channelName: channel.name,
+        channelUrl: channel.url,
+        channelLogo: channel.logo
+      })
+    }
     return channel
   })
 
@@ -61,6 +73,9 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(404).send({ error: 'channel_not_found' })
     }
     deleteChannel(id)
+    if (getSettings().lastChannelId === id) {
+      updateSettings({ lastChannelId: null })
+    }
     return { ok: true }
   })
 }

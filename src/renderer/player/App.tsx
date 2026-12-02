@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import type { AdPlayback, PlayerCommand, PlayerState } from '@shared/types'
+import type { AdPlayback, AppSettings, PlayerCommand, PlayerState } from '@shared/types'
 
 const initialState: PlayerState = {
   channelId: null,
@@ -23,6 +23,12 @@ export default function App() {
   const [clock, setClock] = useState(() => new Date())
   const [ad, setAd] = useState<AdPlayback | null>(null)
   const [panelUrls, setPanelUrls] = useState<string[]>([])
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const lastChannelRef = useRef<{
+    channelId: string
+    channelName: string
+    channelUrl: string
+  } | null>(null)
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const adVideoRef = useRef<HTMLVideoElement>(null)
@@ -33,6 +39,7 @@ export default function App() {
   const stateRef = useRef(state)
   stateRef.current = state
   const progressRef = useRef({ time: 0, at: Date.now() })
+  const restoredRef = useRef(false)
 
   const syncAudio = useCallback(() => {
     const radio = radioRef.current
@@ -69,7 +76,10 @@ export default function App() {
 
   useEffect(() => {
     void window.api.getState().then(setState)
-    void window.api.getSettings().then((settings) => setRadio(settings.radioUrl, settings.radioEnabled))
+    void window.api.getSettings().then((loaded) => {
+      setSettings(loaded)
+      setRadio(loaded.radioUrl, loaded.radioEnabled)
+    })
     return () => radioHlsRef.current?.destroy()
   }, [setRadio])
 
@@ -187,7 +197,7 @@ export default function App() {
   )
 
   useEffect(() => {
-    return window.api.onCommand((command: PlayerCommand) => {
+    function handleCommand(command: PlayerCommand): void {
       const video = videoRef.current
 
       switch (command.type) {
@@ -228,6 +238,11 @@ export default function App() {
           if (adRef.current) {
             finishAd('stopped')
           }
+          lastChannelRef.current = {
+            channelId: command.channelId,
+            channelName: command.channelName,
+            channelUrl: command.channelUrl
+          }
           apply({
             channelId: command.channelId,
             channelName: command.channelName,
@@ -259,8 +274,53 @@ export default function App() {
           setRadio(command.url, command.enabled)
           break
       }
-    })
+    }
+
+    function onBridgeCommand(event: Event): void {
+      const detail = (event as CustomEvent<PlayerCommand>).detail
+      if (detail) handleCommand(detail)
+    }
+
+    const unsubscribe = window.api.onCommand(handleCommand)
+    window.addEventListener('ff-player:command', onBridgeCommand)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('ff-player:command', onBridgeCommand)
+    }
   }, [apply, finishAd, playAd, setRadio, syncAudio])
+
+  // Reopen the channel that was on air before the last restart, once the
+  // settings and the tracked player state have both arrived.
+  useEffect(() => {
+    if (!settings || restoredRef.current || stateRef.current.channelUrl) return
+    if (!settings.restoreChannel || !settings.lastChannelId) return
+
+    let cancelled = false
+    void window.api
+      .getRestoreChannel()
+      .then((channel) => {
+        if (cancelled || !channel || stateRef.current.channelUrl) return
+        restoredRef.current = true
+        lastChannelRef.current = {
+          channelId: channel.id,
+          channelName: channel.name,
+          channelUrl: channel.url
+        }
+        apply({
+          channelId: channel.id,
+          channelName: channel.name,
+          channelUrl: channel.url,
+          channelLogo: channel.logo,
+          playing: true,
+          startedAt: new Date().toISOString()
+        })
+      })
+      .catch(() => undefined)
+
+    return () => {
+      cancelled = true
+    }
+  }, [settings, apply])
 
   useEffect(() => {
     const video = videoRef.current

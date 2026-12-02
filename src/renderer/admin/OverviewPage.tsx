@@ -114,6 +114,11 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
     setBusy(true)
     try {
       await api.playerCommand(value)
+      // With a channel already selected "play" resumes it; otherwise the last
+      // channel used before a restart is put back on air.
+      if (value.type === 'play' && !player?.channelId) {
+        await api.restoreChannel().catch(() => undefined)
+      }
       await refresh()
     } catch (err) {
       setError(errorText(err))
@@ -200,6 +205,7 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
             className={buttonClass}
             disabled={busy}
             onClick={() => command({ type: 'play' })}
+            title="Включить эфир: продолжение или последний канал после перезапуска"
           >
             ▶ Играть
           </button>
