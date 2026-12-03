@@ -13,6 +13,8 @@ import type {
   ChannelImportResult,
   PlayerState
 } from '@shared/types'
+import type { ChannelCheckMap, StoredChannelCheck } from '@shared/channelChecks'
+import { mergeChannelChecks } from '@shared/channelChecks'
 import { api, ApiError } from '@renderer/lib/api'
 import { buttonClass, cardClass, errorText, ghostButtonClass, inputClass } from './ui'
 import { useConfirm } from './ConfirmDialog'
@@ -98,8 +100,7 @@ function checkTitle(check: ChannelCheckResult): string {
 export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [channels, setChannels] = useState<Channel[]>([])
   const [player, setPlayer] = useState<PlayerState | null>(null)
-  const [checks, setChecks] = useState<Record<string, ChannelCheckResult>>({})
-  const [checking, setChecking] = useState<string[]>([])
+  const [checks, setChecks] = useState<ChannelCheckMap>({})
   const [checkingAll, setCheckingAll] = useState(false)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
@@ -125,9 +126,20 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
     }
   }, [onUnauthorized])
 
+  // Results are kept by the main process and mirrored into the player state,
+  // so they survive switching tabs and are shared with other open panels.
   const refreshPlayer = useCallback(async () => {
     try {
-      setPlayer(await api.playerState())
+      const [playerData, stored] = await Promise.all([
+        api.playerState(),
+        api.channelChecks().catch(() => ({}) as Record<string, ChannelCheckResult>)
+      ])
+      setPlayer(playerData)
+      const entries: ChannelCheckMap = {}
+      for (const [id, result] of Object.entries(stored)) {
+        entries[id] = { result, pendingSince: null }
+      }
+      setChecks((current) => mergeChannelChecks(current, entries))
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
@@ -137,6 +149,7 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
 
   useEffect(() => {
     void refresh()
+    void refreshPlayer()
     const timer = setInterval(() => void refreshPlayer(), 5000)
     return () => clearInterval(timer)
   }, [refresh, refreshPlayer])
@@ -247,19 +260,35 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
     }
   }
 
+  function markPending(channelId: string): void {
+    setChecks((current) => ({
+      ...current,
+      [channelId]: {
+        result: current[channelId]?.result ?? null,
+        pendingSince: new Date().toISOString()
+      }
+    }))
+  }
+
+  function clearPending(channelId: string, result: ChannelCheckResult): void {
+    setChecks((current) => ({ ...current, [channelId]: { result, pendingSince: null } }))
+  }
+
   async function checkChannel(channel: Channel): Promise<void> {
-    setChecking((current) => (current.includes(channel.id) ? current : [...current, channel.id]))
+    markPending(channel.id)
     try {
       const result = await api.checkChannel(channel.id)
-      setChecks((current) => ({ ...current, [channel.id]: result }))
+      clearPending(channel.id, result)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized()
         return
       }
       setError(errorText(err))
-    } finally {
-      setChecking((current) => current.filter((id) => id !== channel.id))
+      setChecks((current) => ({
+        ...current,
+        [channel.id]: { result: current[channel.id]?.result ?? null, pendingSince: null }
+      }))
     }
   }
 
@@ -373,8 +402,9 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
             </li>
           )}
           {channels.map((channel) => {
-            const check = checks[channel.id]
-            const isChecking = checking.includes(channel.id)
+            const storedCheck: StoredChannelCheck | undefined = checks[channel.id]
+            const check = storedCheck?.result ?? null
+            const isChecking = Boolean(storedCheck?.pendingSince)
             const isActive = onAir && player?.channelId === channel.id
 
             return (

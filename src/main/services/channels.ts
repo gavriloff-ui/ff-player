@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Channel, ChannelCheckResult, ChannelImportResult } from '../../shared/types'
 import { restoreTarget, shouldRememberChannel } from '../../shared/restore'
 import { getDb } from './db'
+import { getPlayerState, updatePlayerState } from './playerBridge'
 import { getSettings, updateSettings } from './settings'
 
 interface ChannelRow {
@@ -195,6 +196,17 @@ export function getRestoreChannel(): Channel | null {
 export function deleteChannel(id: string): boolean {
   const result = getDb().prepare('DELETE FROM channels WHERE id = ?').run(id)
   return result.changes > 0
+}
+
+/** Drops the stored stream check for a channel that no longer exists. */
+export function forgetChannelChecks(id: string): void {
+  const { channelChecks } = getPlayerState()
+  if (!(id in channelChecks)) {
+    return
+  }
+  const next = { ...channelChecks }
+  delete next[id]
+  updatePlayerState({ channelChecks: next })
 }
 
 const CHECK_TIMEOUT_MS = 8000

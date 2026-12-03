@@ -31,4 +31,6 @@ export function registerIpc(): void {
     rememberChannel(channelId)
     return true
   })
+
+  ipcMain.handle('channel:checks', () => getPlayerState().channelChecks)
 }

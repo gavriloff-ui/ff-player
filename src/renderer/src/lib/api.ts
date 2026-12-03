@@ -222,6 +222,8 @@ export const api = {
       body: JSON.stringify({ content })
     }),
 
+  channelChecks: () => request<Record<string, ChannelCheckResult>>('/api/channels/checks'),
+
   restoreChannel: () => request<{ ok: true }>('/api/player/command', {
     method: 'POST',
     body: JSON.stringify({ type: 'restore' })

@@ -18,6 +18,7 @@ const state: PlayerState = {
   adPlaying: false,
   screenBlank: false,
   startedAt: null,
+  channelChecks: {},
   updatedAt: new Date().toISOString()
 }
 

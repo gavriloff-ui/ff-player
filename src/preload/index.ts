@@ -3,6 +3,7 @@ import type {
   AdPlayerEvent,
   AppSettings,
   Channel,
+  ChannelCheckResult,
   PanelInfo,
   PlayerApi,
   PlayerCommand,
@@ -25,6 +26,9 @@ const api: PlayerApi = {
 
   rememberChannel: (channelId) =>
     ipcRenderer.invoke('player:remember-channel', channelId) as Promise<boolean>,
+
+  getChannelChecks: () =>
+    ipcRenderer.invoke('channel:checks') as Promise<Record<string, ChannelCheckResult>>,
 
   onState: (callback) => {
     const listener = (_event: IpcRendererEvent, state: PlayerState): void => callback(state)

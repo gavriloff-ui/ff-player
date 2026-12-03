@@ -150,6 +150,8 @@ export interface PlayerState {
   adPlaying: boolean
   screenBlank: boolean
   startedAt: string | null
+  /** Last stream checks, keyed by channel id, so the panel keeps them. */
+  channelChecks: Record<string, ChannelCheckResult>
   updatedAt: string
 }
 
@@ -283,6 +285,7 @@ export interface PlayerApi {
   getPanelInfo: () => Promise<PanelInfo>
   getRestoreChannel: () => Promise<Channel | null>
   rememberChannel: (channelId: string | null) => Promise<boolean>
+  getChannelChecks: () => Promise<Record<string, ChannelCheckResult>>
   onState: (callback: (state: PlayerState) => void) => () => void
   onCommand: (callback: (command: PlayerCommand) => void) => () => void
 }

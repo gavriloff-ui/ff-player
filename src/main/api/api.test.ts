@@ -297,6 +297,16 @@ describe('advertising API', () => {
       const result = await json<{ online: boolean; status: number }>(checked)
       expect(result.online).toBe(true)
       expect(result.status).toBe(200)
+
+      const storedChecks = await server.inject({
+        method: 'GET',
+        url: '/api/channels/checks',
+        headers: auth()
+      })
+      expect(storedChecks.statusCode).toBe(200)
+      expect((await json<Record<string, { online: boolean }>>(storedChecks))[channel.id]?.online).toBe(
+        true
+      )
     } finally {
       await new Promise<void>((resolve, reject) =>
         streamServer.close((error) => (error ? reject(error) : resolve()))

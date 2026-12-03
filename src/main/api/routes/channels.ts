@@ -4,12 +4,13 @@ import {
   checkChannel,
   createChannel,
   deleteChannel,
+  forgetChannelChecks,
   getChannel,
   importM3uChannels,
   listChannels,
   updateChannel
 } from '../../services/channels'
-import { getPlayerState, sendPlayerCommand } from '../../services/playerBridge'
+import { getPlayerState, sendPlayerCommand, updatePlayerState } from '../../services/playerBridge'
 import { getSettings, updateSettings } from '../../services/settings'
 import { requireAuth } from '../guards'
 
@@ -17,6 +18,8 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.addHook('preHandler', requireAuth)
 
   fastify.get('/api/channels', async () => listChannels())
+
+  fastify.get('/api/channels/checks', async () => getPlayerState().channelChecks)
 
   fastify.post('/api/channels', async (request, reply) => {
     const parsed = channelInputSchema.safeParse(request.body)
@@ -64,6 +67,11 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
     if (!result) {
       return reply.code(404).send({ error: 'channel_not_found' })
     }
+
+    // Persist the outcome so every panel tab (and a reopened page) shows it.
+    updatePlayerState({
+      channelChecks: { ...getPlayerState().channelChecks, [id]: result }
+    })
     return result
   })
 
@@ -73,6 +81,7 @@ export const channelRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(404).send({ error: 'channel_not_found' })
     }
     deleteChannel(id)
+    forgetChannelChecks(id)
     if (getSettings().lastChannelId === id) {
       updateSettings({ lastChannelId: null })
     }
