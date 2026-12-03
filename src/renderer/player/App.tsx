@@ -291,6 +291,7 @@ export default function App() {
             channelName: command.channelName,
             channelUrl: command.channelUrl
           }
+          void window.api.rememberChannel(command.channelId)
           apply({
             channelId: command.channelId,
             channelName: command.channelName,
@@ -337,8 +338,9 @@ export default function App() {
     }
   }, [apply, finishAd, playAd, setRadio, syncAudio])
 
-  // Reopen the channel that was on air before the last restart, once the
-  // settings and the tracked player state have both arrived.
+  // Reopen the channel that was on air before the last restart. Both the
+  // settings (toggle + remembered id) and the tracked player state arrive
+  // asynchronously, so this waits for them.
   useEffect(() => {
     if (!settings || restoredRef.current || stateRef.current.channelUrl) return
     if (!settings.restoreChannel || !settings.lastChannelId) return
@@ -354,6 +356,7 @@ export default function App() {
           channelName: channel.name,
           channelUrl: channel.url
         }
+        void window.api.rememberChannel(channel.id)
         apply({
           channelId: channel.id,
           channelName: channel.name,

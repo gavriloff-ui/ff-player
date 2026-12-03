@@ -23,6 +23,9 @@ const api: PlayerApi = {
 
   getRestoreChannel: () => ipcRenderer.invoke('player:restore-channel') as Promise<Channel | null>,
 
+  rememberChannel: (channelId) =>
+    ipcRenderer.invoke('player:remember-channel', channelId) as Promise<boolean>,
+
   onState: (callback) => {
     const listener = (_event: IpcRendererEvent, state: PlayerState): void => callback(state)
     ipcRenderer.on('player:state', listener)

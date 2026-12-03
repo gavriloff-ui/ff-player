@@ -1,9 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { playerCommandSchema } from '../../../shared/schemas'
-import { getChannel } from '../../services/channels'
-import { getRestoreChannel } from '../../services/channels'
+import { getChannel, getRestoreChannel, rememberChannel } from '../../services/channels'
 import { getPlayerState, sendPlayerCommand } from '../../services/playerBridge'
-import { getSettings, updateSettings } from '../../services/settings'
 import { requireAuth } from '../guards'
 
 export const playerRoutes: FastifyPluginAsync = async (fastify) => {
@@ -24,9 +22,7 @@ export const playerRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       // Remember the channel so it can be resumed after a restart.
-      if (getSettings().lastChannelId !== channel.id) {
-        updateSettings({ lastChannelId: channel.id })
-      }
+      rememberChannel(channel.id)
 
       // Always forward the canonical name, URL and logo from the database so
       // the player shows the same channel as the control panel.

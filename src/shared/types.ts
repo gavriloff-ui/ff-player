@@ -282,6 +282,7 @@ export interface PlayerApi {
   getSettings: () => Promise<AppSettings>
   getPanelInfo: () => Promise<PanelInfo>
   getRestoreChannel: () => Promise<Channel | null>
+  rememberChannel: (channelId: string | null) => Promise<boolean>
   onState: (callback: (state: PlayerState) => void) => () => void
   onCommand: (callback: (command: PlayerCommand) => void) => () => void
 }
