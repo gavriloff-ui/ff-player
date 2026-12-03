@@ -66,8 +66,21 @@ function formatLatency(latencyMs: number | null): string {
   return latencyMs < 1000 ? `${latencyMs} мс` : `${(latencyMs / 1000).toFixed(1)} с`
 }
 
+function formatCheckedAt(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+}
+
 function checkTitle(check: ChannelCheckResult): string {
-  const time = new Date(check.checkedAt).toLocaleTimeString('ru-RU')
+  const time = formatCheckedAt(check.checkedAt)
   if (check.online) {
     return `Доступен, HTTP ${check.status ?? 200}, ${formatLatency(check.latencyMs)}, проверен в ${time}`
   }
@@ -417,14 +430,14 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
                     </div>
                     <p className="truncate text-xs text-slate-500">{channel.url}</p>
                     {check && !isChecking && (
-                      <p className="text-[11px] text-slate-500">
-                        Проверен{' '}
-                        {new Date(check.checkedAt).toLocaleTimeString('ru-RU', {
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
+                      <p className="text-xs text-slate-400">
+                        Проверен {formatCheckedAt(check.checkedAt)}
                         {check.online && check.status ? ` · HTTP ${check.status}` : ''}
+                        {check.online && check.latencyMs !== null
+                          ? ` · ${formatLatency(check.latencyMs)}`
+                          : ''}
                         {!check.online && check.error === 'timeout' ? ' · таймаут' : ''}
+                        {!check.online && check.error === 'network' ? ' · сетевая ошибка' : ''}
                       </p>
                     )}
                   </div>
