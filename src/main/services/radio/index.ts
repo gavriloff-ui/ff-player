@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { RadioImportResult, RadioStation } from '../../shared/types'
-import { getDb } from './db'
+import type { RadioImportResult, RadioStation } from '../../../shared/types'
+import { getDb } from '../db'
 
 interface RadioRow {
   id: string

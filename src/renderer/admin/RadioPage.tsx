@@ -44,6 +44,10 @@ export default function RadioPage({ onUnauthorized }: { onUnauthorized: () => vo
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [uploadingTrack, setUploadingTrack] = useState<{ name: string; percent: number } | null>(
+    null
+  )
+  const trackInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { confirm, dialog } = useConfirm()
 
@@ -115,6 +119,46 @@ export default function RadioPage({ onUnauthorized }: { onUnauthorized: () => vo
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
+    }
+  }
+
+  async function uploadTrack(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (files.length === 0) return
+
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    let uploaded = 0
+    const failed: string[] = []
+
+    try {
+      for (const file of files) {
+        setUploadingTrack({ name: file.name, percent: 0 })
+        try {
+          await api.uploadRadioTrack(file, (progress) =>
+            setUploadingTrack({ name: file.name, percent: progress.percent })
+          )
+          uploaded += 1
+        } catch (err) {
+          failed.push(`${file.name} (${errorText(err)})`)
+        }
+      }
+      await refresh()
+      if (uploaded > 0) {
+        setNotice(
+          `Добавлено аудиофайлов: ${uploaded}. Они играют локально, интернет не нужен.`
+        )
+      }
+      if (failed.length > 0) {
+        setError(`Не добавлены: ${failed.join(', ')}`)
+      }
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setUploadingTrack(null)
+      setBusy(false)
     }
   }
 
@@ -262,8 +306,19 @@ export default function RadioPage({ onUnauthorized }: { onUnauthorized: () => vo
           <div className="flex items-center gap-3">
             <StationLogo station={currentStation} />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-white">{currentStation.name}</p>
-              <p className="truncate text-xs text-slate-500">{currentStation.url}</p>
+              <p className="truncate font-medium text-white">
+                {currentStation.name}
+                {currentStation.url.startsWith('ffmedia://') && (
+                  <span className="ml-2 rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+                    локальный файл
+                  </span>
+                )}
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {currentStation.url.startsWith('ffmedia://')
+                  ? 'играет из хранилища приложения'
+                  : currentStation.url}
+              </p>
             </div>
             <span className="flex items-center gap-1 rounded-full bg-emerald-950 px-2 py-1 text-xs text-emerald-300">
               <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
@@ -410,6 +465,48 @@ export default function RadioPage({ onUnauthorized }: { onUnauthorized: () => vo
               )
             })}
           </ul>
+        )}
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-sm uppercase tracking-wide text-slate-400">
+          Локальные аудиофайлы (без интернета)
+        </h2>
+        <p className="text-xs text-slate-500">
+          Загрузите MP3 (а также M4A, AAC, OGG, FLAC, WAV) — файл копируется в хранилище
+          приложения и играет без сети, даже если интернет-станция недоступна. Файл появится в
+          библиотеке как станция с пометкой «Локальный файл».
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            ref={trackInputRef}
+            type="file"
+            accept="audio/*,.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.wav"
+            multiple
+            className="hidden"
+            onChange={(event) => void uploadTrack(event)}
+          />
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy}
+            onClick={() => trackInputRef.current?.click()}
+          >
+            Загрузить MP3
+          </button>
+          {uploadingTrack && (
+            <span className="text-xs text-slate-400">
+              {uploadingTrack.name} · {uploadingTrack.percent}%
+            </span>
+          )}
+        </div>
+        {uploadingTrack && (
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full rounded-full bg-sky-500 transition-all"
+              style={{ width: `${uploadingTrack.percent}%` }}
+            />
+          </div>
         )}
       </section>
 

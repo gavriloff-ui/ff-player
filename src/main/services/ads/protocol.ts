@@ -2,7 +2,7 @@ import { protocol } from 'electron'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
-import { adPath, mediaMime } from './storage'
+import { adPath, mediaMime, radioPath } from './storage'
 
 function body(stream: Readable): ReadableStream {
   return Readable.toWeb(stream) as unknown as ReadableStream
@@ -13,7 +13,10 @@ export function registerMediaProtocol(): void {
     try {
       const url = new URL(request.url)
       const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '')
-      const filePath = adPath(relative)
+      // Radio tracks live in their own folder; everything else is an ad asset.
+      const filePath = relative.startsWith('radio/')
+        ? radioPath(relative.slice('radio/'.length))
+        : adPath(relative)
       const info = await stat(filePath)
 
       if (!info.isFile()) {

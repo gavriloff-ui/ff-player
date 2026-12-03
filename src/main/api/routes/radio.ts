@@ -1,3 +1,8 @@
+import { randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import type { FastifyPluginAsync } from 'fastify'
 import type { RadioStation } from '../../../shared/types'
 import {
@@ -16,6 +21,13 @@ import {
   reorderRadioStations,
   updateRadioStation
 } from '../../services/radio'
+import {
+  isLocalTrackUrl,
+  RadioFileError,
+  removeRadioTrackFile,
+  storeRadioTrack
+} from '../../services/radio/files'
+import { getRadioDir } from '../../services/ads/storage'
 import { getSettings, updateSettings } from '../../services/settings'
 import { requireAuth } from '../guards'
 
@@ -36,6 +48,49 @@ export const radioRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(409).send({ error: 'station_url_exists' })
       }
       throw error
+    }
+  })
+
+  // Offline playback: the file is copied into the app folder and served
+  // through ffmedia://, so it works without internet or a reachable stream.
+  fastify.post('/api/radio/upload', async (request, reply) => {
+    const data = await request.file()
+    if (!data) {
+      return reply.code(400).send({ error: 'file_required' })
+    }
+
+    const query = request.query as { name?: string }
+    const tempPath = join(getRadioDir(), `tmp-${randomUUID()}`)
+
+    try {
+      await pipeline(data.file, createWriteStream(tempPath))
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => undefined)
+      if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') {
+        return reply.code(413).send({ error: 'file_too_large' })
+      }
+      throw error
+    }
+
+    if (data.file.truncated) {
+      await rm(tempPath, { force: true }).catch(() => undefined)
+      return reply.code(413).send({ error: 'file_too_large' })
+    }
+
+    try {
+      const station = await storeRadioTrack({
+        tempPath,
+        originalName: data.filename,
+        name: query.name
+      })
+      return reply.code(201).send(station)
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => undefined)
+      if (error instanceof RadioFileError) {
+        return reply.code(400).send({ error: error.code })
+      }
+      request.log.error(error)
+      return reply.code(500).send({ error: 'radio_store_failed' })
     }
   })
 
@@ -116,6 +171,9 @@ export const radioRoutes: FastifyPluginAsync = async (fastify) => {
     if (settings.radioUrl === station.url) {
       updateSettings({ radioUrl: null, radioEnabled: false })
       sendPlayerCommand({ type: 'radio', url: null, enabled: false })
+    }
+    if (isLocalTrackUrl(station.url)) {
+      await removeRadioTrackFile(station.url)
     }
 
     deleteRadioStation(id)
