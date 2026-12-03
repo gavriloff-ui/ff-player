@@ -345,6 +345,14 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
           </div>
         </div>
 
+        <p className="text-xs text-slate-500">
+          <span className="font-medium text-slate-300">В эфир</span> — включить канал на экране
+          сейчас. <span className="font-medium text-slate-300">Восстанавливать</span> — разрешить
+          автоматически включать этот канал после перезапуска приложения (см. «Возвращаться к
+          последнему каналу» в настройках). Кнопка «Проверить» только опрашивает поток и эфир не
+          меняет.
+        </p>
+
         <ul className="space-y-2">
           {channels.length === 0 && (
             <li className="py-6 text-center text-sm text-slate-500">
@@ -377,8 +385,11 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
                         </span>
                       )}
                       {!channel.enabled && (
-                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-400">
-                          выключен
+                        <span
+                          className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-400"
+                          title="Канал выключен: он не используется для автовосстановления эфира после перезапуска"
+                        >
+                          скрыт из автозапуска
                         </span>
                       )}
                       {isChecking ? (
@@ -431,16 +442,26 @@ export default function ChannelsPage({ onUnauthorized }: { onUnauthorized: () =>
                       className={ghostButtonClass}
                       disabled={busy}
                       onClick={() => void toggleEnabled(channel)}
+                      title={
+                        channel.enabled
+                          ? 'Убрать канал из списка для автовосстановления после перезапуска. Эфир не прерывается.'
+                          : 'Разрешить автовосстановление канала после перезапуска приложения'
+                      }
                     >
-                      {channel.enabled ? 'Выключить' : 'Включить'}
+                      {channel.enabled ? 'Не восстанавливать' : 'Восстанавливать'}
                     </button>
                     <button
                       type="button"
                       className={isActive ? ghostButtonClass : buttonClass}
                       disabled={busy}
                       onClick={() => void play(channel)}
+                      title={
+                        isActive
+                          ? 'Перезапустить поток на экране'
+                          : 'Показать этот канал на экране прямо сейчас'
+                      }
                     >
-                      {isActive ? 'Повторить эфир' : 'В эфир'}
+                      {isActive ? 'Перезапустить' : 'В эфир'}
                     </button>
                     <button
                       type="button"
