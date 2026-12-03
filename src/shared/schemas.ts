@@ -93,7 +93,29 @@ export const settingsPatchSchema = z
     radioEnabled: z.boolean().optional(),
     restoreChannel: z.boolean().optional(),
     lastChannelId: z.string().nullable().optional(),
-    radioDuringAds: z.boolean().optional()
+    radioDuringAds: z.boolean().optional(),
+    mailEnabled: z.boolean().optional(),
+    mailHost: z.string().trim().max(255).optional(),
+    mailPort: z.number().int().min(1).max(65535).optional(),
+    mailSecurity: z.enum(['tls', 'starttls', 'none']).optional(),
+    mailUser: z.string().trim().max(255).optional(),
+    mailFrom: z.union([z.literal(''), z.string().email().max(255)]).optional(),
+    mailTo: z.string().max(1024).optional(),
+    mailAutoDaily: z.boolean().optional(),
+    mailDailyTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
+    mailPassword: z.string().max(512).optional(),
+    continuousAds: z.boolean().optional(),
+    continuousAdsCampaignId: z.string().nullable().optional()
+  })
+  .strict()
+
+export const mailReportSchema = z
+  .object({
+    from: z.string().datetime({ offset: true }).optional(),
+    to: z.string().datetime({ offset: true }).optional()
   })
   .strict()
 

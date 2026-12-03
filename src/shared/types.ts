@@ -206,6 +206,23 @@ export interface AppSettings {
   restoreChannel: boolean
   lastChannelId: string | null
   radioDuringAds: boolean
+  mailEnabled: boolean
+  mailHost: string
+  mailPort: number
+  mailSecurity: string
+  mailUser: string
+  mailFrom: string
+  mailTo: string
+  mailAutoDaily: boolean
+  mailDailyTime: string
+  mailPasswordFingerprint: string | null
+  continuousAds: boolean
+  continuousAdsCampaignId: string | null
+}
+
+export interface MailTestResult {
+  ok: true
+  recipients: number
 }
 
 export interface HealthInfo {

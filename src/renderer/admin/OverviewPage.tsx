@@ -53,6 +53,7 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
   const [player, setPlayer] = useState<PlayerState | null>(null)
   const [period, setPeriod] = useState<'today' | '7' | '30'>('7')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const refresh = useCallback(async () => {
@@ -143,6 +144,19 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
     }
   }
 
+  async function sendByMail(): Promise<void> {
+    setBusy(true)
+    try {
+      const { from, to } = resolveRange(period)
+      const result = await api.sendMailReport(from, to)
+      setNotice(`Отчёт отправлен на ${result.recipients === 1 ? 'адрес' : 'адреса'} получателей`)
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function exportCsv(): Promise<void> {
     setBusy(true)
     try {
@@ -162,6 +176,11 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
       {error && (
         <div className="rounded-xl border border-rose-900 bg-rose-950/50 px-4 py-3 text-sm text-rose-300 lg:col-span-3">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-xl border border-emerald-900 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-300 lg:col-span-3">
+          {notice}
         </div>
       )}
 
@@ -317,6 +336,15 @@ export default function OverviewPage({ onUnauthorized }: { onUnauthorized: () =>
                 {item.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => void sendByMail()}
+              disabled={busy}
+              title="Отправить HTML-отчёт за выбранный период на почту"
+              className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300 hover:bg-slate-700 disabled:opacity-50"
+            >
+              Почта
+            </button>
             <button
               type="button"
               onClick={() => void exportCsv()}

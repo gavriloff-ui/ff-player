@@ -1,6 +1,8 @@
 import type { AppSettings } from '../../shared/types'
 import { getDb } from './db'
 
+export const MAIL_PASSWORD_KEY = 'mailPassword'
+
 export const DEFAULT_SETTINGS: AppSettings = {
   panelPort: 7575,
   adsEnabled: true,
@@ -14,7 +16,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   radioEnabled: false,
   restoreChannel: true,
   lastChannelId: null,
-  radioDuringAds: false
+  radioDuringAds: false,
+  mailEnabled: false,
+  mailHost: '',
+  mailPort: 465,
+  mailSecurity: 'tls',
+  mailUser: '',
+  mailFrom: '',
+  mailTo: '',
+  mailAutoDaily: false,
+  mailDailyTime: '09:00',
+  mailPasswordFingerprint: null,
+  continuousAds: false,
+  continuousAdsCampaignId: null
 }
 
 export function getSettings(): AppSettings {
@@ -37,7 +51,24 @@ export function getSettings(): AppSettings {
     }
   }
 
+  if (result.mailSecurity !== 'starttls' && result.mailSecurity !== 'none') {
+    result.mailSecurity = 'tls'
+  }
+
+  // The password itself never leaves the main process, only a fingerprint.
+  const password = getSecret(MAIL_PASSWORD_KEY)
+  result.mailPasswordFingerprint = password ? fingerprint(password) : null
+
   return result
+}
+
+function fingerprint(value: string): string {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(16)
 }
 
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
@@ -45,13 +76,17 @@ export function updateSettings(patch: Partial<AppSettings>): AppSettings {
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
   )
 
+  const { mailPassword: _password, ...rest } = patch as Partial<AppSettings> & {
+    mailPassword?: string
+  }
+
   const transaction = getDb().transaction((entries: Array<[string, unknown]>) => {
     for (const [key, value] of entries) {
       statement.run(key, JSON.stringify(value))
     }
   })
 
-  transaction(Object.entries(patch))
+  transaction(Object.entries(rest))
   return getSettings()
 }
 
@@ -76,4 +111,21 @@ export function setSecret(key: string, value: string): void {
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
     )
     .run(key, JSON.stringify(value))
+}
+
+export function setMailPassword(password: string): void {
+  if (password) {
+    setSecret(MAIL_PASSWORD_KEY, password)
+  } else {
+    getDb().prepare('DELETE FROM settings WHERE key = ?').run(MAIL_PASSWORD_KEY)
+  }
+}
+
+/** Normalizes the mail host typed by the operator (strips scheme and path). */
+export function normalizeMailHost(value: string): string {
+  return value
+    .trim()
+    .replace(/^[a-z]+:\/\//i, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/:\d+$/, '')
 }

@@ -6,6 +6,7 @@ import { adEngine } from './services/ads/engine'
 import { registerMediaProtocol } from './services/ads/protocol'
 import { closeDb, initDb } from './services/db'
 import { logger } from './services/logger'
+import { mailScheduler } from './services/mailer'
 import { setPlayerWindow, updatePlayerState } from './services/playerBridge'
 import { screenScheduler } from './services/screen'
 import { finalizeSession } from './services/sessions'
@@ -66,6 +67,7 @@ if (!gotTheLock) {
       powerBlockerId = powerSaveBlocker.start('prevent-display-sleep')
       adEngine.start()
       screenScheduler.start()
+      mailScheduler.start()
       void startUpdater()
 
       try {
@@ -97,6 +99,7 @@ if (!gotTheLock) {
   app.on('before-quit', () => {
     adEngine.stop()
     screenScheduler.stop()
+    mailScheduler.stop()
     stopUpdater()
     finalizeSession()
     if (powerBlockerId !== null) {

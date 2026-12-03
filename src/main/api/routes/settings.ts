@@ -1,8 +1,15 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { app } from 'electron'
 import { settingsPatchSchema } from '../../../shared/schemas'
-import { getSettings, updateSettings } from '../../services/settings'
+import { joinRecipients, splitRecipients } from '../../../shared/mail'
+import {
+  getSettings,
+  normalizeMailHost,
+  setMailPassword,
+  updateSettings
+} from '../../services/settings'
 import { setMonitorPower } from '../../services/monitor'
+import { adEngine } from '../../services/ads/engine'
 import { screenScheduler } from '../../services/screen'
 import { checkForUpdates } from '../../services/updater'
 import { sendPlayerCommand } from '../../services/playerBridge'
@@ -18,7 +25,17 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!parsed.success) {
       return reply.code(400).send({ error: 'validation', issues: parsed.error.issues })
     }
-    const updated = updateSettings(parsed.data)
+    const { mailPassword, ...patch } = parsed.data
+    if (typeof mailPassword === 'string') {
+      setMailPassword(mailPassword)
+    }
+    if (patch.mailHost !== undefined) {
+      patch.mailHost = normalizeMailHost(patch.mailHost)
+    }
+    if (patch.mailTo !== undefined) {
+      patch.mailTo = joinRecipients(splitRecipients(patch.mailTo))
+    }
+    const updated = updateSettings(patch)
     if ('screenBlank' in parsed.data) {
       screenScheduler.refresh()
     }
@@ -30,6 +47,9 @@ export const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     }
     if ('autoStart' in parsed.data && app.isPackaged && process.platform === 'win32') {
       app.setLoginItemSettings({ openAtLogin: parsed.data.autoStart })
+    }
+    if ('continuousAds' in parsed.data || 'continuousAdsCampaignId' in parsed.data) {
+      adEngine.invalidate()
     }
     if ('radioUrl' in parsed.data || 'radioEnabled' in parsed.data) {
       sendPlayerCommand({ type: 'radio', url: updated.radioUrl, enabled: updated.radioEnabled })

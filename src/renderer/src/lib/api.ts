@@ -11,6 +11,7 @@ import type {
   ChannelImportResult,
   HealthInfo,
   LoginResult,
+  MailTestResult,
   PlayerCommand,
   PlayerState,
   RadioImportResult,
@@ -265,6 +266,27 @@ export const api = {
   wakeScreen: () => request<{ ok: true }>('/api/screen/wake', { method: 'POST' }),
 
   settings: () => request<AppSettings>('/api/settings'),
+
+  uploadRadioTrack: (
+    file: File,
+    onProgress?: (progress: UploadProgress) => void
+  ): Promise<RadioStation> => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return uploadWithProgress<RadioStation>(
+      `/api/radio/upload?name=${encodeURIComponent(file.name.replace(/\.[^.]+$/, ''))}`,
+      form,
+      onProgress
+    )
+  },
+
+  sendMailTest: () => request<MailTestResult>('/api/mail/test', { method: 'POST' }),
+
+  sendMailReport: (from: Date, to: Date) =>
+    request<MailTestResult>('/api/mail/report', {
+      method: 'POST',
+      body: JSON.stringify({ from: from.toISOString(), to: to.toISOString() })
+    }),
 
   updateSettings: (patch: Partial<AppSettings>) =>
     request<AppSettings>('/api/settings', {
