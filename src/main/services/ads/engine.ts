@@ -5,6 +5,7 @@ import type {
   CampaignWithRelations
 } from '../../../shared/types'
 import { nextAdDueAt } from '../../../shared/adTiming'
+import { continuousQueue, pickContinuousCampaign } from '../../../shared/continuous'
 import { parseTimeToMinutes } from '../../../shared/schedule'
 import { getPlayerState, sendPlayerCommand, updatePlayerState } from '../playerBridge'
 import { getSettings } from '../settings'
@@ -156,12 +157,19 @@ class AdEngine {
       return
     }
 
-    if (!getSettings().adsEnabled) {
+    const settings = getSettings()
+    if (!settings.adsEnabled) {
       return
     }
 
     const state = getPlayerState()
     if (!state.playing || !state.channelUrl || state.screenBlank) {
+      return
+    }
+
+    // Continuous mode ("постоянно показывать рекламу"): rotate the chosen
+    // campaign's block back to back, ignoring its schedule and limits.
+    if (settings.continuousAds && this.playContinuous(settings.continuousAdsCampaignId)) {
       return
     }
 
@@ -180,6 +188,29 @@ class AdEngine {
     }
 
     this.preloadNext(candidates, now)
+  }
+
+  private playContinuous(campaignId: string | null): boolean {
+    const chosen = pickContinuousCampaign(listCampaignsWithRelations(), campaignId)
+    if (!chosen) {
+      return false
+    }
+
+    const byId = new Map<string, AdAsset>()
+    for (const item of chosen.items) byId.set(item.asset.id, item.asset)
+    byId.set(chosen.asset.id, chosen.asset)
+
+    const queue = continuousQueue([chosen]).flatMap((play) => {
+      const asset = byId.get(play.assetId)
+      return asset ? [{ asset, campaignId: play.campaignId }] : []
+    })
+    const first = queue.shift()
+    if (!first) {
+      return false
+    }
+
+    this.begin(first.asset, first.campaignId, 'schedule', getPlayerState().channelId, queue)
+    return true
   }
 
   private collectCandidates(now: Date, startedAt: string | null): Candidate[] {

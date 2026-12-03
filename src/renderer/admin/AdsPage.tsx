@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import type { AdAsset } from '@shared/types'
+import type { AdAsset, CampaignWithRelations } from '@shared/types'
 import { api, ApiError, mediaUrl } from '@renderer/lib/api'
 import {
   buttonClass,
@@ -28,13 +28,26 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [uploadState, setUploadState] = useState<UploadState | null>(null)
+  const [campaigns, setCampaigns] = useState<CampaignWithRelations[]>([])
+  const [continuous, setContinuous] = useState(false)
+  const [continuousCampaignId, setContinuousCampaignId] = useState('')
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { confirm, dialog } = useConfirm()
 
   const refresh = useCallback(async () => {
     try {
-      setAssets(await api.ads())
+      const [assetData, campaignData, settings] = await Promise.all([
+        api.ads(),
+        api.campaigns().catch(() => [] as CampaignWithRelations[]),
+        api.settings().catch(() => null)
+      ])
+      setAssets(assetData)
+      setCampaigns(campaignData)
+      if (settings) {
+        setContinuous(settings.continuousAds)
+        setContinuousCampaignId(settings.continuousAdsCampaignId ?? '')
+      }
       setError(null)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -169,6 +182,35 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
     }
   }
 
+  async function saveContinuous(next: {
+    enabled?: boolean
+    campaignId?: string
+  }): Promise<void> {
+    setBusy(true)
+    setError(null)
+    try {
+      const patch = {
+        continuousAds: next.enabled ?? continuous,
+        continuousAdsCampaignId:
+          next.campaignId !== undefined
+            ? next.campaignId || null
+            : continuousCampaignId || null
+      }
+      const updated = await api.updateSettings(patch)
+      setContinuous(updated.continuousAds)
+      setContinuousCampaignId(updated.continuousAdsCampaignId ?? '')
+      setNotice(
+        updated.continuousAds
+          ? 'Реклама показывается постоянно: ролики идут подряд, без учёта расписания.'
+          : 'Постоянный показ выключен: реклама выходит по расписанию кампаний.'
+      )
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const overallPercent = uploadState
     ? Math.min(
         100,
@@ -189,6 +231,60 @@ export default function AdsPage({ onUnauthorized }: { onUnauthorized: () => void
           {notice}
         </div>
       )}
+
+      <section className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm uppercase tracking-wide text-slate-400">Постоянный показ</h2>
+          <span
+            className={`rounded-full px-3 py-1 text-xs ${
+              continuous ? 'bg-amber-950 text-amber-300' : 'bg-slate-800 text-slate-400'
+            }`}
+          >
+            {continuous ? 'ролики идут подряд' : 'по расписанию'}
+          </span>
+        </div>
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-slate-950/60 px-4 py-3">
+          <span>
+            <span className="block text-sm font-medium">Показывать рекламу постоянно</span>
+            <span className="block text-xs text-slate-500">
+              Ролики кампании крутятся один за другим, без учёта расписания, дней и лимитов.
+              Остановить можно здесь или кнопкой «Стоп» на «Обзоре».
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-amber-500"
+            checked={continuous}
+            disabled={busy || campaigns.length === 0}
+            onChange={(event) => void saveContinuous({ enabled: event.target.checked })}
+          />
+        </label>
+        <label className="space-y-1 text-xs uppercase tracking-wide text-slate-400">
+          Кампания для постоянного показа
+          <select
+            className={inputClass}
+            value={continuousCampaignId}
+            disabled={busy}
+            onChange={(event) => {
+              setContinuousCampaignId(event.target.value)
+              void saveContinuous({ campaignId: event.target.value })
+            }}
+          >
+            <option value="">чередовать все включённые кампании</option>
+            {campaigns.map((campaign) => (
+              <option key={campaign.id} value={campaign.id}>
+                {campaign.name}
+                {campaign.enabled ? '' : ' (выключена)'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {campaigns.length === 0 && (
+          <p className="text-xs text-amber-300">
+            Сначала создайте кампанию с роликами на вкладке «Кампании».
+          </p>
+        )}
+      </section>
 
       <section className={cardClass}>
         <h2 className="text-sm uppercase tracking-wide text-slate-400">Библиотека роликов</h2>
